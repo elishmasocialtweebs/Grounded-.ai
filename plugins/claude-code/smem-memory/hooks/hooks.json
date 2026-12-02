@@ -1,0 +1,17 @@
+{
+  "description": "At the start of a session, hand Claude a short summary of what smem remembers about you.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/session-start.py"],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

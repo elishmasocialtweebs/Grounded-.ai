@@ -1,0 +1,15 @@
+#!/bin/bash
+# Starts the smem MCP server (smem/mcp_server.py) from the smem folder you configured.
+# It talks to your smem server over HTTP with your API key; nothing is stored here.
+set -u
+if [ -z "${SMEM_HOME:-}" ] || [ ! -x "$SMEM_HOME/.venv/bin/python" ]; then
+  echo "smem-memory: the 'smem folder' setting must point at the smem project, which must contain .venv/bin/python (got: '${SMEM_HOME:-}')" >&2
+  exit 1
+fi
+if [ -z "${SMEM_API_KEY:-}" ]; then
+  echo "smem-memory: the 'smem API key' setting is empty" >&2
+  exit 1
+fi
+cd "$SMEM_HOME" || exit 1
+export PYTHONPATH="$SMEM_HOME${PYTHONPATH:+:$PYTHONPATH}"
+exec "$SMEM_HOME/.venv/bin/python" -m smem.mcp_server

@@ -1,0 +1,31 @@
+{
+  "name": "smem-memory",
+  "description": "Long-term memory for Claude Code, backed by your own smem server: remembers what you tell it and brings it back in later sessions.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Elishma Talkar"
+  },
+  "userConfig": {
+    "smem_home": {
+      "type": "string",
+      "title": "smem folder",
+      "description": "The folder that holds the smem project and its .venv, for example /Users/you/Desktop/supermemory-scratch"
+    },
+    "smem_url": {
+      "type": "string",
+      "title": "smem server address",
+      "description": "Where your smem server runs, for example http://localhost:8000"
+    },
+    "api_key": {
+      "type": "string",
+      "title": "smem API key",
+      "description": "Your customer key (it starts with sm_). Stored in secure storage, never in a settings file.",
+      "sensitive": true
+    },
+    "namespace": {
+      "type": "string",
+      "title": "Memory space",
+      "description": "The name of the memory space to use, for example me"
+    }
+  }
+}

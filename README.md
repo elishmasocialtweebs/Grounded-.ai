@@ -4,7 +4,7 @@ A small memory layer for AI apps, built from scratch. It stores documents and co
 short facts about people and things, keeps a profile per user, and searches both facts and documents
 in one call. Each customer's data is kept separate.
 
-Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Python client + MCP server**. See "What is not built yet" below.
+Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Python client + MCP server + Claude Code plugin**. See "What is not built yet" below.
 
 ## What it does
 
@@ -23,7 +23,7 @@ Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Pytho
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest            # 109 tests
+.venv/bin/python -m pytest            # 131 tests
 
 export SMEM_ADMIN_KEY=choose-a-long-random-string
 .venv/bin/uvicorn smem.main:app --reload
@@ -152,6 +152,13 @@ claude mcp add smem -e SMEM_URL=http://localhost:8000 -e SMEM_API_KEY=sm_... -e 
 Check your client's own documentation for where its MCP settings live. The smem server must be running for the tools to work.
 The MCP server runs on your machine over stdio; a hosted (web) MCP address is not built yet.
 
+## Claude Code plugin
+
+`plugins/claude-code/smem-memory` is a Claude Code plugin: a session-start hook that gives Claude your profile, the MCP
+server above with its 8 tools, a guide skill, and slash commands (`/smem-memory:remember`, `recall`, `profile`). Load it with
+`claude --plugin-dir plugins/claude-code/smem-memory`. Setup, what was tested and the safety notes are in
+`plugins/claude-code/smem-memory/README.md`. Other coding tools can use the MCP server alone; see `plugins/README.md`.
+
 ## API
 
 | Method | Path | Purpose |
@@ -186,7 +193,7 @@ The MCP server runs on your machine over stdio; a hosted (web) MCP address is no
 * A graph view of how facts connect.
 * More connectors: Google Drive, Gmail, OneDrive, S3. Google's need an approval screen (OAuth); the others need their own setup.
 * Automatic syncing on a schedule, and live updates (webhooks). Today a sync runs when you ask.
-* A TypeScript SDK, a hosted (web) MCP address, and plugins for coding tools.
+* A TypeScript SDK and a hosted (web) MCP address. Plugins for coding tools other than Claude Code (Cursor, Codex, OpenCode) are not built.
 * Rate limits and usage billing per tenant.
 * A way to measure fact accuracy against a set of real conversations.
 * A production database (SQLite is used now; move to Postgres for real traffic).
@@ -196,5 +203,5 @@ The MCP server runs on your machine over stdio; a hosted (web) MCP address is no
 ```
 smem/            config, db, text, bm25, embed, extract, memory, ingest, service, secrets, sync, api, client, mcp_server
 smem/connectors/ base, github, notion, web
-tests/           109 tests: rules, isolation, ingest, link safety, model fallback, meaning-based search, connectors, client and MCP server
+tests/           131 tests: rules, isolation, ingest, link safety, model fallback, meaning-based search, connectors, client, MCP server and Claude Code plugin
 ```

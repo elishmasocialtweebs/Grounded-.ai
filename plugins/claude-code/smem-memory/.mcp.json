@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "smem": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/smem-mcp",
+      "args": [],
+      "env": {
+        "SMEM_HOME": "${user_config.smem_home}",
+        "SMEM_URL": "${user_config.smem_url}",
+        "SMEM_API_KEY": "${user_config.api_key}",
+        "SMEM_NAMESPACE": "${user_config.namespace}"
+      }
+    }
+  }
+}
