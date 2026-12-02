@@ -1,0 +1,83 @@
+# smem
+
+A small memory layer for AI apps, built from scratch. It stores documents and conversations, learns
+short facts about people and things, keeps a profile per user, and searches both facts and documents
+in one call. Each customer's data is kept separate.
+
+Status: **step 1 of the build (the core)**. See "What is not built yet" below.
+
+## What it does
+
+| Part | How |
+|---|---|
+| Ingest | Text, chats, files (PDF, Markdown, text, HTML) and web links. Stored as passages. |
+| Learn facts | Claude reads what the user said and returns short facts. Without a key, simple rules are used. |
+| Update memory | A new value for a one-value fact ("lives in") replaces the old one. History is kept. |
+| Profile | Lasting facts, plus recent activity from the last 30 days. |
+| Search | One call over facts and documents (`hybrid`, `memories` or `documents`). Word matching (BM25). |
+| Isolation | Each API key belongs to one tenant. Data is split by tenant, then by namespace. |
+| Forgetting | Forget one fact, delete a document (its facts are forgotten too), or erase a namespace. |
+
+## Run it
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest            # 37 tests
+
+export SMEM_ADMIN_KEY=choose-a-long-random-string
+export ANTHROPIC_API_KEY=...          # optional, set it in your own Terminal
+.venv/bin/uvicorn smem.main:app --reload
+```
+
+Open http://localhost:8000/docs for the interactive API.
+
+Create a customer key (shown once; only its hash is stored):
+
+```bash
+curl -X POST localhost:8000/v1/admin/tenants -H 'X-Admin-Key: $SMEM_ADMIN_KEY' \
+  -H 'Content-Type: application/json' -d '{"name":"my app"}'
+```
+
+Then use the key as `Authorization: Bearer sm_...`.
+
+## API
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/v1/conversations` | Store a chat and learn facts from the user's messages |
+| POST | `/v1/memories` | Learn facts from a short statement |
+| POST | `/v1/documents` | Add text (`content`) or a web page (`url`); `extract_facts` also learns facts |
+| POST | `/v1/documents/upload` | Upload a PDF, Markdown, text or HTML file |
+| POST | `/v1/search` | `{"q": "...", "namespace": "...", "mode": "hybrid"}` |
+| GET | `/v1/profile` | Lasting facts and recent activity for a subject |
+| GET | `/v1/memories`, `/v1/memories/history` | List facts, or the history of one fact |
+| DELETE | `/v1/memories/{id}`, `/v1/documents/{id}`, `/v1/namespaces/{ns}` | Forget or erase |
+| POST/DELETE | `/v1/admin/tenants` | Create or erase a customer (needs `X-Admin-Key`) |
+
+## Safety choices
+
+* The tenant comes from the API key on the server, never from the request body. Tests check that one
+  tenant cannot read, search or delete another's data.
+* API keys are stored only as SHA-256 hashes.
+* Web links are fetched only if they are public `http(s)` addresses. Private, loopback, link-local and
+  reserved addresses are refused, and redirects are re-checked at every hop (SSRF guard).
+* Text sent to the model is marked as data. Replies are validated, and if the model is down the app
+  falls back to the simple rules and says so in the response.
+* Uploads are capped at 10 MB; pages at 5 MB.
+
+## What is not built yet
+
+* Meaning-based search (embeddings). Today it is word matching, so paraphrases can be missed.
+* A graph view of how facts connect.
+* Connectors (Google Drive, Notion, Gmail, GitHub), SDKs, an MCP server and plugins.
+* Rate limits and usage billing per tenant.
+* A way to measure fact accuracy against a set of real conversations.
+* A production database (SQLite is used now; move to Postgres for real traffic).
+
+## Layout
+
+```
+smem/            config, db, text, bm25, extract, memory, ingest, service, api
+tests/           37 tests: rules, isolation, ingest, link safety, model fallback
+```
