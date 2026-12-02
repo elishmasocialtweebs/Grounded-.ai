@@ -11,6 +11,7 @@ from .bm25 import bm25_rank
 from .config import Settings, get_settings
 from .db import Database, now
 from .embed import Embedder, EmbeddingError, build_embedder, from_blob, to_blob
+from .ingest import IngestError, check_url, fetch_url
 from .extract import ExtractionError, Extractor, Fact, RuleExtractor, build_extractor
 from .memory import ACTIVE, MemoryStore
 from .text import chunk_text
@@ -131,6 +132,14 @@ class MemoryService:
         if extract_facts:
             result["memories"] = self._remember(tenant_id, namespace, text, subject, doc_id)
         return result
+
+    def add_url(self, tenant_id: int, namespace: str, url: str, title: str = "Untitled", metadata: dict | None = None,
+                extract_facts: bool = False, subject: str = "user") -> dict:
+        """Fetch a public web page and store it. Raises IngestError for private addresses and unreadable pages."""
+        check_url(url)
+        text, page_title = fetch_url(url)
+        title = title if title != "Untitled" else (page_title or url)
+        return self.add_document(tenant_id, namespace, title, text, url, "url", metadata, extract_facts, subject)
 
     def _remember(self, tenant_id: int, namespace: str, text: str, subject: str, doc_id: int | None) -> dict:
         facts, used, warning = self._extract(text, subject)

@@ -4,7 +4,7 @@ A small memory layer for AI apps, built from scratch. It stores documents and co
 short facts about people and things, keeps a profile per user, and searches both facts and documents
 in one call. Each customer's data is kept separate.
 
-Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Python client + MCP server + Claude Code plugin**. See "What is not built yet" below.
+Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Python client + MCP server + Claude Code plugin + hosted (web) MCP server, step 1**. See "What is not built yet" below.
 
 ## What it does
 
@@ -23,7 +23,7 @@ Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Pytho
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest            # 131 tests
+.venv/bin/python -m pytest            # 144 tests
 
 export SMEM_ADMIN_KEY=choose-a-long-random-string
 .venv/bin/uvicorn smem.main:app --reload
@@ -159,6 +159,31 @@ server above with its 8 tools, a guide skill, and slash commands (`/smem-memory:
 `claude --plugin-dir plugins/claude-code/smem-memory`. Setup, what was tested and the safety notes are in
 `plugins/claude-code/smem-memory/README.md`. Other coding tools can use the MCP server alone; see `plugins/README.md`.
 
+## Hosted (web) MCP server
+
+The same 8 tools, served over HTTP by the smem server itself at `/mcp`, so a tool that cannot run a local program can
+reach your memory. Off by default.
+
+```bash
+export SMEM_MCP_HTTP=1
+export SMEM_PUBLIC_URL=http://localhost:8000      # the address people reach this server at (https://... when hosted)
+.venv/bin/uvicorn smem.main:app
+```
+
+Every request must send `Authorization: Bearer <customer key>`. A missing or wrong key is refused with 401 before any tool
+runs. The key decides which customer's memory a tool can touch: the tools run directly on the services for that one
+customer, so one customer cannot reach another's data. The same input checks as the REST API apply (namespace names,
+private web addresses). Requests are capped at 1 MB, and requests for other host names or origins are refused
+(DNS-rebinding protection; the allowed names come from `SMEM_PUBLIC_URL`). No per-visitor session is kept in memory.
+
+**This is step 1 of making it work from ChatGPT. It is not ready to put on the public internet:**
+
+* Sign-in is a customer key only. ChatGPT's connector recommends OAuth, which is not built (step 4). The server's discovery
+  document currently names itself as the authorization server, but has no sign-in endpoints.
+* There are no rate limits, and storage is a single SQLite file.
+* `search` and `fetch` tools for ChatGPT's research features are not added yet (step 2).
+* Hosting with HTTPS is not set up (step 3).
+
 ## API
 
 | Method | Path | Purpose |
@@ -193,7 +218,7 @@ server above with its 8 tools, a guide skill, and slash commands (`/smem-memory:
 * A graph view of how facts connect.
 * More connectors: Google Drive, Gmail, OneDrive, S3. Google's need an approval screen (OAuth); the others need their own setup.
 * Automatic syncing on a schedule, and live updates (webhooks). Today a sync runs when you ask.
-* A TypeScript SDK and a hosted (web) MCP address. Plugins for coding tools other than Claude Code (Cursor, Codex, OpenCode) are not built.
+* A TypeScript SDK; OAuth sign-in, rate limits and real hosting for the web MCP server. Plugins for coding tools other than Claude Code (Cursor, Codex, OpenCode) are not built.
 * Rate limits and usage billing per tenant.
 * A way to measure fact accuracy against a set of real conversations.
 * A production database (SQLite is used now; move to Postgres for real traffic).
@@ -201,7 +226,7 @@ server above with its 8 tools, a guide skill, and slash commands (`/smem-memory:
 ## Layout
 
 ```
-smem/            config, db, text, bm25, embed, extract, memory, ingest, service, secrets, sync, api, client, mcp_server
+smem/            config, db, text, bm25, embed, extract, memory, ingest, service, secrets, sync, api, client, mcp_server, mcp_http, validation
 smem/connectors/ base, github, notion, web
-tests/           131 tests: rules, isolation, ingest, link safety, model fallback, meaning-based search, connectors, client, MCP server and Claude Code plugin
+tests/           144 tests: rules, isolation, ingest, link safety, model fallback, meaning-based search, connectors, client, MCP server and Claude Code plugin
 ```

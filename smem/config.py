@@ -34,6 +34,10 @@ class Settings:
     #   python -c "from smem.secrets import generate_key; print(generate_key())"
     # Without it, connectors that need a token cannot be created.
     secret_key: str = os.environ.get("SMEM_SECRET_KEY", "")
+    # The hosted MCP server (served at /mcp by the same process). Off by default.
+    #   SMEM_MCP_HTTP=1, and SMEM_PUBLIC_URL = the address people reach this server at, for example https://memory.example.com
+    mcp_http: bool = os.environ.get("SMEM_MCP_HTTP", "").strip().lower() in ("1", "true", "yes")
+    public_url: str = os.environ.get("SMEM_PUBLIC_URL", "http://localhost:8000").strip()
     # Admin key that may create tenants. Leave empty to disable the admin endpoint.
     admin_key: str = os.environ.get("SMEM_ADMIN_KEY", "")
     chunk_words: int = int(os.environ.get("SMEM_CHUNK_WORDS", "180"))

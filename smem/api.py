@@ -8,6 +8,7 @@ read as ordinary query parameters and the routes would be left unprotected.
 """
 
 import hmac
+from contextlib import asynccontextmanager
 import re
 from typing import Annotated, Literal
 
@@ -18,19 +19,18 @@ from .config import Settings, get_settings
 from .db import Database
 from .embed import Embedder
 from .extract import Extractor
-from .ingest import IngestError, check_url, fetch_url, load_bytes
+from .ingest import IngestError, load_bytes
+from .validation import check_namespace
 from .connectors import REGISTRY, ConnectorError
 from .secrets import SecretBox
 from .service import MemoryService, NotFound
 from .sync import Busy, ConnectionService
 
-NAMESPACE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
-
-
 def _ns(value: str) -> str:
-    if not NAMESPACE_RE.match(value or ""):
-        raise HTTPException(422, "namespace must be 1 to 64 letters, digits, or _ . : -")
-    return value
+    try:
+        return check_namespace(value)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 class DocumentIn(BaseModel):
@@ -93,7 +93,22 @@ def create_app(settings: Settings | None = None, db: Database | None = None, ext
     from .sync import default_client
 
     connections = ConnectionService(db, service, SecretBox(settings.secret_key), client_factory or default_client)
-    app = FastAPI(title="smem", version="0.1.0", description="A memory layer for AI apps: documents, facts, profiles and search.")
+
+    mcp_app = None
+    if settings.mcp_http:
+        from .mcp_http import build_http_mcp
+
+        _, mcp_app = build_http_mcp(service, connections, settings.public_url)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):  # the MCP part needs its own start-up and shut-down
+        if mcp_app is None:
+            yield
+        else:
+            async with mcp_app.router.lifespan_context(mcp_app):
+                yield
+
+    app = FastAPI(lifespan=lifespan, title="smem", version="0.1.0", description="A memory layer for AI apps: documents, facts, profiles and search.")
     app.state.db, app.state.service = db, service
 
     def tenant(authorization: Annotated[str | None, Header()] = None) -> int:
@@ -134,13 +149,9 @@ def create_app(settings: Settings | None = None, db: Database | None = None, ext
         if bool(body.content) == bool(body.url):
             raise HTTPException(422, "send either 'content' or 'url'")
         try:
-            title, text, kind, source = body.title, body.content or "", "text", body.source
             if body.url:
-                check_url(body.url)
-                text, page_title = fetch_url(body.url)
-                title = body.title if body.title != "Untitled" else (page_title or body.url)
-                kind, source = "url", body.url
-            return service.add_document(tid, ns, title, text, source, kind, body.metadata, body.extract_facts, body.subject)
+                return service.add_url(tid, ns, body.url, body.title, body.metadata, body.extract_facts, body.subject)
+            return service.add_document(tid, ns, body.title, body.content or "", body.source, "text", body.metadata, body.extract_facts, body.subject)
         except (IngestError, ValueError) as exc:
             raise HTTPException(422, str(exc)) from exc
 
@@ -249,4 +260,6 @@ def create_app(settings: Settings | None = None, db: Database | None = None, ext
     def delete_namespace(namespace: str, tid: T) -> dict:
         return service.delete_namespace(tid, _ns(namespace))
 
+    if mcp_app is not None:
+        app.mount("/", mcp_app)  # last, so every route above wins; the MCP address is /mcp
     return app
