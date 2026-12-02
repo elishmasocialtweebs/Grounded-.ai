@@ -35,7 +35,7 @@ Open http://localhost:8000/docs for the interactive API.
 Create a customer key (shown once; only its hash is stored):
 
 ```bash
-curl -X POST localhost:8000/v1/admin/tenants -H 'X-Admin-Key: $SMEM_ADMIN_KEY' \
+curl -X POST localhost:8000/v1/admin/tenants -H "X-Admin-Key: $SMEM_ADMIN_KEY" \
   -H 'Content-Type: application/json' -d '{"name":"my app"}'
 ```
 
