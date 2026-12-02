@@ -1,13 +1,12 @@
 """The hosted (web) MCP server: the same tools as the local one, served over HTTP from the smem server itself.
 
 How a request is handled
-  1. The MCP library's sign-in layer reads `Authorization: Bearer <customer key>` and calls ApiKeyVerifier.
-  2. A bad or missing key is refused with HTTP 401 before any tool runs.
-  3. A good key becomes an access token whose client_id is the tenant id. The tool looks it up and builds a
-     LocalBackend for that tenant only, so a tool can never reach another customer's data.
-
-The verifier is a swap-in point: OAuth sign-in (needed by ChatGPT) later replaces ApiKeyVerifier with a verifier that
-checks OAuth tokens; the tools and LocalBackend do not change.
+  1. The MCP library's sign-in layer reads `Authorization: Bearer <token>` and asks SmemOAuthProvider (smem/oauth.py).
+     The token is either an OAuth access token (what ChatGPT and Claude.ai get after the user approves) or, still, a
+     plain customer key (scripts and tests).
+  2. A bad, expired or wrong-server token is refused with HTTP 401 before any tool runs.
+  3. A good token carries the customer's id as its `subject`. The tool builds a LocalBackend for that customer only,
+     so a tool can never reach another customer's data.
 
 Stateless mode is used: no per-visitor session is kept in memory, so requests can be served by any process.
 """
@@ -17,16 +16,15 @@ from __future__ import annotations
 from urllib.parse import urlparse
 
 from mcp.server.auth.middleware.auth_context import get_access_token
-from mcp.server.auth.provider import AccessToken
-from mcp.server.auth.settings import AuthSettings
+from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
 from .client import SmemError
 from .connectors import ConnectorError
-from .db import Database, hash_key
 from .ingest import IngestError
 from .mcp_server import build_server
+from .oauth import SCOPE, SmemOAuthProvider
 from .service import MemoryService, NotFound
 from .sync import Busy, ConnectionService
 from .validation import check_namespace
@@ -34,20 +32,6 @@ from .validation import check_namespace
 MAX_BODY_BYTES = 1_048_576  # a tool call is small; refuse anything bigger than 1 MB
 SEARCH_RESULTS = 10         # results returned by `search`
 FETCH_MAX_CHARS = 100_000   # longest text `fetch` returns
-
-
-class ApiKeyVerifier:
-    """Accepts a smem customer key as the bearer token."""
-
-    def __init__(self, db: Database):
-        self.db = db
-
-    async def verify_token(self, token: str) -> AccessToken | None:
-        tenant_id = self.db.tenant_for_key(token.strip()) if token else None
-        if tenant_id is None:
-            return None
-        # The token field carries a hash, never the key itself, so the key cannot leak through a log or an error.
-        return AccessToken(token=hash_key(token), client_id=str(tenant_id), scopes=["memory"], expires_at=None)
 
 
 class LocalBackend:
@@ -154,18 +138,21 @@ def build_http_mcp(service: MemoryService, connections: ConnectionService, publi
 
     def backend() -> LocalBackend:
         token = get_access_token()
-        if token is None:  # cannot happen behind the sign-in layer; fail closed if it ever does
+        if token is None or not (token.subject or "").isdigit():  # cannot happen behind the sign-in layer; fail closed if it ever does
             raise SmemError(401, "not signed in")
-        return LocalBackend(int(token.client_id), service, connections, namespace)
+        return LocalBackend(int(token.subject), service, connections, namespace)  # subject = the customer this token was issued to
 
-    # validate_token_resource is False because a customer key is not issued "for" a resource. When OAuth tokens replace
-    # customer keys this must become True, so a token issued for another service is refused.
-    auth = AuthSettings(issuer_url=public_url, resource_server_url=f"{public_url}/mcp", required_scopes=["memory"], validate_token_resource=False)
-    server: MCPServer = build_server(backend_factory=backend, research_tools=True, token_verifier=ApiKeyVerifier(service.db), auth=auth)
+    # Sign-in: the library serves /authorize, /token, /register and /revoke from this provider. validate_token_resource makes
+    # the server refuse any token that was issued for a different server address.
+    provider = SmemOAuthProvider(service.db, public_url)
+    auth = AuthSettings(issuer_url=public_url, resource_server_url=f"{public_url}/mcp", required_scopes=[SCOPE], validate_token_resource=True,
+                        client_registration_options=ClientRegistrationOptions(enabled=True, valid_scopes=[SCOPE], default_scopes=[SCOPE]),
+                        revocation_options=RevocationOptions(enabled=True))
+    server: MCPServer = build_server(backend_factory=backend, research_tools=True, auth_server_provider=provider, auth=auth)
     app = server.streamable_http_app(
         stateless_http=True,
         json_response=True,
         max_request_body_size=MAX_BODY_BYTES,
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=hosts, allowed_origins=origins),
     )
-    return server, app
+    return server, app, provider

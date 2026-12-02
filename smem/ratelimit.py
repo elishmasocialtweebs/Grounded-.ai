@@ -109,6 +109,8 @@ class RateLimitMiddleware:
             return await self._reject(send, 429, "too many refused requests; try again in a minute", self.fails.retry_after("f:" + ip))
         if scope.get("path", "").startswith("/v1/admin/") and not self.calls.hit("a:" + ip, self.s.admin_rate_limit):
             return await self._reject(send, 429, "too many requests", self.calls.retry_after("a:" + ip))
+        if scope.get("path") == "/register" and not self.calls.hit("r:" + ip, self.s.oauth_register_limit):
+            return await self._reject(send, 429, "too many registrations", self.calls.retry_after("r:" + ip))
         if not self.calls.hit("ip:" + ip, self.s.rate_limit_ip):
             return await self._reject(send, 429, "too many requests", self.calls.retry_after("ip:" + ip))
         if cred and not self.calls.hit(cred, self.s.rate_limit):

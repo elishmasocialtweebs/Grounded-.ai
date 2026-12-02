@@ -4,7 +4,7 @@ A small memory layer for AI apps, built from scratch. It stores documents and co
 short facts about people and things, keeps a profile per user, and searches both facts and documents
 in one call. Each customer's data is kept separate.
 
-Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Python client + MCP server + Claude Code plugin + hosted (web) MCP server, steps 1 and 2, with step 3 (hosting readiness) prepared**. See "What is not built yet" below.
+Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Python client + MCP server + Claude Code plugin + hosted (web) MCP server with OAuth sign-in, and hosting readiness prepared**. See "What is not built yet" below.
 
 ## What it does
 
@@ -197,12 +197,30 @@ The output is returned both as structured data and as the same JSON in one text 
   100,000 characters is cut and `metadata.truncated` says so.
 * Malformed ids are refused with a clear message. Text that looks like an instruction is returned as plain data.
 
-**This is steps 1 and 2 of making it work from ChatGPT. It is not ready to put on the public internet:**
+### Sign-in (OAuth) for chat apps
 
-* Sign-in is a customer key only. ChatGPT's connector recommends OAuth, which is not built (step 4). The server's discovery
-  document currently names itself as the authorization server, but has no sign-in endpoints.
-* Rate limits, a production start-up check, backups and a Dockerfile now exist (see DEPLOY.md), but nothing is hosted yet and the Docker image has not been built here. Storage is still one SQLite file on one machine.
-* It has not been connected to ChatGPT itself; the tools are tested against the format in OpenAI's documentation.
+ChatGPT and Claude.ai connect with OAuth, so nobody pastes a key into a chat. The server now offers it (`smem/oauth.py`):
+
+1. The chat app finds the sign-in address (`/.well-known/oauth-authorization-server`), registers itself (`/register`), and sends
+   the browser to `/authorize`, which leads to our page `/oauth/consent`.
+2. The page names the app and where the browser will return. You paste your smem customer key there and press **Approve**.
+   The key stays on your server and is never given to the app.
+3. The app swaps a one-time code for an access token (1 hour) and a refresh token (30 days). Both rotate when used.
+
+Safety rules, each with a test that fails if the rule is broken: tokens, codes and requests are stored only as hashes; a code
+works once and reusing it cancels what it made; PKCE (S256) is required; only https (or http on localhost) return addresses
+are accepted; tokens are tied to this server's address; wrong keys on the page are limited to 5 per request; the page resists
+forgery, framing and caching; an app's name cannot inject HTML; only the one scope `memory` exists; deleting a customer removes
+their tokens. A plain customer key still works as a bearer token for scripts.
+
+Checked with the MCP library's own OAuth client against a live server: discovery, registration, approval, token, `search` and
+`fetch`. **Not yet checked: ChatGPT or Claude.ai themselves**, whose exact redirect addresses and plan requirements I could not
+confirm. Known limits: the sign-in page asks for a customer key because smem has no user accounts; anyone on the internet can
+register an app (limited to 20 a minute per address), but an app gets nothing without a key holder approving it; the library's
+revoke endpoint requires a `client_secret` field even from apps that have none.
+
+**Still not ready for the public internet:** nothing is hosted yet, the Docker image has not been built here, and storage is one
+SQLite file on one machine (see DEPLOY.md).
 
 ## Hosting
 See `DEPLOY.md`: settings, rules (one worker, persistent disk, HTTPS), backups (`python -m smem.backup`), and what is still missing.
@@ -241,7 +259,7 @@ See `DEPLOY.md`: settings, rules (one worker, persistent disk, HTTPS), backups (
 * A graph view of how facts connect.
 * More connectors: Google Drive, Gmail, OneDrive, S3. Google's need an approval screen (OAuth); the others need their own setup.
 * Automatic syncing on a schedule, and live updates (webhooks). Today a sync runs when you ask.
-* A TypeScript SDK; OAuth sign-in, rate limits and real hosting for the web MCP server. Plugins for coding tools other than Claude Code (Cursor, Codex, OpenCode) are not built.
+* A TypeScript SDK; real hosting for the web MCP server, and user accounts (today the sign-in page takes a customer key). Plugins for coding tools other than Claude Code (Cursor, Codex, OpenCode) are not built.
 * Rate limits and usage billing per tenant.
 * A way to measure fact accuracy against a set of real conversations.
 * A production database (SQLite is used now; move to Postgres for real traffic).

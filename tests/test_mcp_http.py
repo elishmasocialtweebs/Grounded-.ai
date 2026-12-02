@@ -17,7 +17,7 @@ from smem.api import create_app
 from smem.client import SmemError
 from smem.config import Settings
 from smem.extract import RuleExtractor
-from smem.mcp_http import ApiKeyVerifier, LocalBackend
+from smem.mcp_http import LocalBackend
 from smem.secrets import SecretBox
 from smem.service import MemoryService
 from smem.sync import ConnectionService
@@ -169,11 +169,15 @@ def test_the_web_mcp_is_off_unless_switched_on(db):
 
 
 # ---- the verifier and the backend, directly ----------------------------------------------------------
-def test_the_verifier_never_carries_the_key_in_the_token(db, tenant_a):
+def test_a_customer_key_becomes_a_token_that_never_carries_the_key(db, tenant_a):
+    from smem.oauth import SmemOAuthProvider
+
     tid, key = tenant_a
-    tok = asyncio.run(ApiKeyVerifier(db).verify_token(key))
-    assert tok.client_id == str(tid) and key not in (tok.token, tok.client_id) and tok.scopes == ["memory"]
-    assert asyncio.run(ApiKeyVerifier(db).verify_token("sm_nope")) is None and asyncio.run(ApiKeyVerifier(db).verify_token("")) is None
+    p = SmemOAuthProvider(db, "http://localhost:8000")
+    tok = asyncio.run(p.load_access_token(key))
+    assert tok.subject == str(tid) and key not in (tok.token, tok.client_id, tok.subject) and tok.scopes == ["memory"]
+    assert tok.resource == "http://localhost:8000/mcp"
+    assert asyncio.run(p.load_access_token("sm_nope")) is None and asyncio.run(p.load_access_token("")) is None
 
 
 def test_the_backend_maps_errors_like_the_client_does(db, settings, tenant_a):
@@ -193,7 +197,7 @@ def test_a_tool_called_without_any_sign_in_fails_closed(hosted, db, settings):
     from smem.mcp_http import build_http_mcp
 
     svc = MemoryService(db, RuleExtractor(), settings, None)
-    server, _ = build_http_mcp(svc, ConnectionService(db, svc, SecretBox("")), "http://localhost:8000")
+    server, _, _ = build_http_mcp(svc, ConnectionService(db, svc, SecretBox("")), "http://localhost:8000")
     with pytest.raises(ToolError) as e:
         asyncio.run(server.call_tool("get_profile", {}))
     assert "401" in str(e.value)

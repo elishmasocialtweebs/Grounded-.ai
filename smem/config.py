@@ -46,6 +46,7 @@ class Settings:
     rate_limit: int = int(os.environ.get("SMEM_RATE_LIMIT", "120"))            # per customer key
     rate_limit_ip: int = int(os.environ.get("SMEM_RATE_LIMIT_IP", "600"))      # per address, whatever keys it sends
     auth_fail_limit: int = int(os.environ.get("SMEM_AUTH_FAIL_LIMIT", "20"))   # refused requests per address, then it is blocked for a minute
+    oauth_register_limit: int = int(os.environ.get("SMEM_OAUTH_REGISTER_LIMIT", "20"))  # app registrations per address per minute
     admin_rate_limit: int = int(os.environ.get("SMEM_ADMIN_RATE_LIMIT", "10"))  # admin requests per address
     # Only when a trusted proxy (the hosting platform) sets X-Forwarded-For: use its address as the caller's address.
     trust_proxy: bool = os.environ.get("SMEM_TRUST_PROXY", "").strip().lower() in ("1", "true", "yes")

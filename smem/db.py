@@ -83,6 +83,43 @@ CREATE INDEX IF NOT EXISTS ix_connections_scope ON connections(tenant_id, namesp
 """
 
 
+OAUTH_SCHEMA = """
+CREATE TABLE IF NOT EXISTS oauth_clients (
+    client_id   TEXT PRIMARY KEY,
+    info        TEXT NOT NULL,
+    created_at  REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS oauth_pending (
+    id_hash     TEXT PRIMARY KEY,
+    client_id   TEXT NOT NULL,
+    params      TEXT NOT NULL,
+    csrf_hash   TEXT,
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    expires_at  REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS oauth_codes (
+    code_hash   TEXT PRIMARY KEY,
+    tenant_id   INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    client_id   TEXT NOT NULL,
+    data        TEXT NOT NULL,
+    used        INTEGER NOT NULL DEFAULT 0,
+    expires_at  REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS oauth_tokens (
+    token_hash  TEXT PRIMARY KEY,
+    kind        TEXT NOT NULL,
+    tenant_id   INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    client_id   TEXT NOT NULL,
+    scopes      TEXT NOT NULL,
+    resource    TEXT,
+    grant_id    TEXT NOT NULL,
+    expires_at  REAL NOT NULL,
+    created_at  REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_oauth_tokens_grant ON oauth_tokens(grant_id);
+"""
+
+
 def now() -> float:
     return time.time()
 
@@ -108,6 +145,7 @@ class Database:
         self._lock = threading.RLock()
         with self._lock:
             self._conn.executescript(SCHEMA)
+            self._conn.executescript(OAUTH_SCHEMA)
             self._migrate()
             self._conn.commit()
 

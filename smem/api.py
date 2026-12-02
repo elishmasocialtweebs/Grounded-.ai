@@ -103,11 +103,11 @@ def create_app(settings: Settings | None = None, db: Database | None = None, ext
 
     connections = ConnectionService(db, service, SecretBox(settings.secret_key), client_factory or default_client)
 
-    mcp_app = None
+    mcp_app = oauth_provider = None
     if settings.mcp_http:
         from .mcp_http import build_http_mcp
 
-        _, mcp_app = build_http_mcp(service, connections, settings.public_url, settings.mcp_namespace)
+        _, mcp_app, oauth_provider = build_http_mcp(service, connections, settings.public_url, settings.mcp_namespace)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):  # the MCP part needs its own start-up and shut-down
@@ -271,5 +271,8 @@ def create_app(settings: Settings | None = None, db: Database | None = None, ext
         return service.delete_namespace(tid, _ns(namespace))
 
     if mcp_app is not None:
+        from .oauth import consent_router
+
+        app.include_router(consent_router(oauth_provider))
         app.mount("/", mcp_app)  # last, so every route above wins; the MCP address is /mcp
     return app
