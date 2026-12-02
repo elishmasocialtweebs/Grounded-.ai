@@ -3,3 +3,7 @@ __pycache__/
 *.db
 .env
 .pytest_cache/
+*.db-shm
+*.db-wal
+*.db-journal
+backups/
