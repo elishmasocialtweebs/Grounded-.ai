@@ -222,6 +222,21 @@ revoke endpoint requires a `client_secret` field even from apps that have none.
 **Still not ready for the public internet:** nothing is hosted yet, the Docker image has not been built here, and storage is one
 SQLite file on one machine (see DEPLOY.md).
 
+## Install
+
+| Way | Command | Status |
+|---|---|---|
+| From source (works today) | `git clone https://github.com/elishmasocialtweebs/Grounded-.ai.git && cd Grounded-.ai && pip install ".[local]"` then `smem serve` | tested |
+| pip | `pip install "smem-memory[local]"` | built and checked, **not yet on PyPI** |
+| npx | `npx smem-memory serve` (needs uv, pipx or Python) | launcher tested, **not yet on npm** |
+| Homebrew | `brew install elishmasocialtweebs/smem/smem` | formula written, **tap not created, untested** |
+| Docker | `docker run ghcr.io/elishmasocialtweebs/smem-memory` | Dockerfile + GitHub build written, **never built yet** |
+| Claude Code plugin | `/plugin marketplace add elishmasocialtweebs/Grounded-.ai` then `/plugin install smem-memory --marketplace elishmasocialtweebs/Grounded-.ai` | marketplace file validates, **not tested from a real install** |
+
+The package is called `smem-memory` because `smem` is taken on PyPI and npm. The command is `smem`:
+`smem serve`, `smem create-key "my app"`, `smem backup`, `smem mcp`, `smem version`. `[local]` adds the small on-machine model
+for meaning-based search; leave it off and keyword search still works. Publishing steps are in `packaging/release.sh`.
+
 ## Hosting
 See `DEPLOY.md`: settings, rules (one worker, persistent disk, HTTPS), backups (`python -m smem.backup`), and what is still missing.
 

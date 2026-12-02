@@ -1,0 +1,13 @@
+{
+  "name": "smem",
+  "owner": { "name": "Elishma Talkar" },
+  "metadata": { "description": "Plugins for smem, a self-hosted memory layer for AI apps." },
+  "plugins": [
+    {
+      "name": "smem-memory",
+      "source": "./plugins/claude-code/smem-memory",
+      "description": "Long-term memory for Claude Code, backed by your own smem server: remembers what you tell it and brings it back in later sessions.",
+      "version": "0.1.0"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smem-memory"
+version = "0.1.0"
+description = "A self-hosted memory layer for AI apps: facts, profiles, documents, meaning-based search, connectors, and an MCP server."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Elishma Talkar" }]
+keywords = ["memory", "ai", "mcp", "rag", "llm", "agents"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Framework :: FastAPI",
+    "Topic :: Software Development :: Libraries",
+]
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "httpx>=0.27",
+    "pypdf>=5.0",
+    "pydantic>=2.9",
+    "python-multipart>=0.0.18",
+    "numpy>=1.26",
+    "cryptography>=43",
+    "mcp>=2,<3",
+]
+
+[project.optional-dependencies]
+local = ["fastembed>=0.4"]   # a small model that runs on your machine, for meaning-based search
+dev = ["pytest>=8", "fastembed>=0.4"]
+
+[project.urls]
+Homepage = "https://github.com/elishmasocialtweebs/Grounded-.ai"
+Source = "https://github.com/elishmasocialtweebs/Grounded-.ai"
+
+[project.scripts]
+smem = "smem.cli:main"
+smem-mcp = "smem.mcp_server:main"
+
+[tool.setuptools.packages.find]
+include = ["smem*"]

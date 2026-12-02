@@ -9,7 +9,7 @@
     "smem_home": {
       "type": "string",
       "title": "smem folder",
-      "description": "The folder that holds the smem project and its .venv, for example /Users/you/Desktop/supermemory-scratch"
+      "description": "Only if you run smem from a downloaded folder: the folder that holds the smem project and its .venv. Leave it empty if you installed smem with pip or have uv."
     },
     "smem_url": {
       "type": "string",

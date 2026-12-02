@@ -161,6 +161,7 @@ def test_claude_code_accepts_the_plugin():
 # ---- the launcher ---------------------------------------------------------------------------------
 def run_launcher(env_extra: dict) -> subprocess.CompletedProcess:
     env = {k: v for k, v in os.environ.items() if not k.startswith("SMEM_")}
+    env["PATH"] = "/usr/bin:/bin"  # so a smem-mcp or uvx installed on this computer cannot change the result
     env.update(env_extra)
     return subprocess.run([str(LAUNCHER)], capture_output=True, text=True, env=env, timeout=30, input="")
 
@@ -226,3 +227,49 @@ def test_hook_caps_the_number_of_facts_and_the_total_size():
 def test_hook_returns_nothing_for_a_malformed_profile():
     hook = load_hook()
     assert hook.build_context({}, "me") == "" and hook.build_context({"static": "not a list", "dynamic": None}, "me") == ""
+
+
+def _fake_tool(tmp_path, name, body):
+    d = tmp_path / "bin"
+    d.mkdir(exist_ok=True)
+    f = d / name
+    f.write_text("#!/bin/bash\n" + body + "\n")
+    f.chmod(0o755)
+    return str(d)
+
+
+def test_the_launcher_uses_an_installed_smem_mcp_when_there_is_no_folder(tmp_path):
+    d = _fake_tool(tmp_path, "smem-mcp", 'echo "ran smem-mcp key=${SMEM_API_KEY:+set}"')
+    r = run_launcher({"SMEM_API_KEY": "k", "SMEM_HOME": "", "PATH": d + ":/usr/bin:/bin"})
+    assert r.returncode == 0 and "ran smem-mcp key=set" in r.stdout
+
+
+def test_the_launcher_falls_back_to_uvx_and_asks_for_the_right_package(tmp_path):
+    d = _fake_tool(tmp_path, "uvx", 'echo "uvx $@"')
+    r = run_launcher({"SMEM_API_KEY": "k", "PATH": d + ":/usr/bin:/bin"})
+    assert r.returncode == 0 and "uvx --from smem-memory smem-mcp" in r.stdout
+
+
+def test_a_valid_folder_wins_over_an_installed_command(tmp_path):
+    d = _fake_tool(tmp_path, "smem-mcp", 'echo WRONG-ONE')
+    r = run_launcher({"SMEM_API_KEY": "k", "SMEM_HOME": str(ROOT), "PATH": d + ":/usr/bin:/bin", "SMEM_URL": "http://127.0.0.1:1"})
+    assert "WRONG-ONE" not in r.stdout  # it started the folder's own server instead (which waits for input, then ends)
+
+
+def test_the_launcher_error_lists_both_ways_to_fix_it():
+    r = run_launcher({"SMEM_API_KEY": "k", "SMEM_HOME": ""})
+    assert r.returncode == 1 and "smem folder" in r.stderr and "pip install smem-memory" in r.stderr and "uvx" in r.stderr
+
+
+def test_the_marketplace_file_points_at_this_plugin_and_matches_its_version():
+    m = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
+    entry = m["plugins"][0]
+    pj = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
+    assert entry["name"] == pj["name"] == "smem-memory" and entry["version"] == pj["version"]
+    assert (ROOT / entry["source"] / ".claude-plugin" / "plugin.json").exists()
+
+
+@pytest.mark.skipif(shutil.which("claude") is None, reason="the claude command is not installed")
+def test_claude_code_accepts_the_marketplace():
+    p = subprocess.run(["claude", "plugin", "validate", str(ROOT)], capture_output=True, text=True, timeout=120)
+    assert p.returncode == 0 and "Validation passed" in p.stdout + p.stderr

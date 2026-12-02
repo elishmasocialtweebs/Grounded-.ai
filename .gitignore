@@ -7,3 +7,6 @@ __pycache__/
 *.db-wal
 *.db-journal
 backups/
+build/
+dist/
+*.egg-info/

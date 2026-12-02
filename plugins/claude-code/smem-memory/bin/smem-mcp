@@ -1,15 +1,24 @@
 #!/bin/bash
-# Starts the smem MCP server (smem/mcp_server.py) from the smem folder you configured.
-# It talks to your smem server over HTTP with your API key; nothing is stored here.
+# Starts the smem MCP server for this plugin. It talks to your smem server over HTTP with your API key; nothing is stored here.
+# It finds smem in this order:
+#   1. the folder in the 'smem folder' setting (a downloaded copy that has .venv/bin/python)
+#   2. an installed `smem-mcp` command (pip install smem-memory)
+#   3. uvx, which fetches smem-memory on demand
 set -u
-if [ -z "${SMEM_HOME:-}" ] || [ ! -x "$SMEM_HOME/.venv/bin/python" ]; then
-  echo "smem-memory: the 'smem folder' setting must point at the smem project, which must contain .venv/bin/python (got: '${SMEM_HOME:-}')" >&2
-  exit 1
-fi
 if [ -z "${SMEM_API_KEY:-}" ]; then
   echo "smem-memory: the 'smem API key' setting is empty" >&2
   exit 1
 fi
-cd "$SMEM_HOME" || exit 1
-export PYTHONPATH="$SMEM_HOME${PYTHONPATH:+:$PYTHONPATH}"
-exec "$SMEM_HOME/.venv/bin/python" -m smem.mcp_server
+if [ -n "${SMEM_HOME:-}" ] && [ -x "$SMEM_HOME/.venv/bin/python" ]; then
+  cd "$SMEM_HOME" || exit 1
+  export PYTHONPATH="$SMEM_HOME${PYTHONPATH:+:$PYTHONPATH}"
+  exec "$SMEM_HOME/.venv/bin/python" -m smem.mcp_server
+fi
+if command -v smem-mcp >/dev/null 2>&1; then
+  exec smem-mcp
+fi
+if command -v uvx >/dev/null 2>&1; then
+  exec uvx --from smem-memory smem-mcp
+fi
+echo "smem-memory: smem was not found. Either set the 'smem folder' setting to the smem project (it must contain .venv/bin/python; got: '${SMEM_HOME:-}'), or run: pip install smem-memory  (or install uv, which provides uvx)" >&2
+exit 1

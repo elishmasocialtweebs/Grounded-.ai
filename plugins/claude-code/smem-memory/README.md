@@ -14,6 +14,19 @@ server address you configure.
 
 Cost: about 115 tokens added to every session (measured with `claude plugin details`).
 
+## Install from the marketplace (no download needed)
+
+In Claude Code (2.1.275 or later):
+
+```
+/plugin marketplace add elishmasocialtweebs/Grounded-.ai
+/plugin install smem-memory --marketplace elishmasocialtweebs/Grounded-.ai
+```
+
+The plugin finds smem in this order: the 'smem folder' setting, an installed `smem-mcp` command (`pip install smem-memory`), or `uvx`
+(from uv), which fetches it on demand. Leave 'smem folder' empty if you use pip or uv. **Not yet tested from a real marketplace install,
+and `smem-memory` is not on PyPI yet, so the pip and uvx routes only work after it is published.**
+
 ## Set it up
 
 1. Run your smem server and create a customer key (see the main README).
