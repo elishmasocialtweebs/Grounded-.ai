@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Run smem, a self-hosted memory layer for AI apps (with an MCP server), through npx. A thin launcher: smem itself is the Python package smem-memory.",
   "bin": { "smem": "bin/smem.js", "smem-memory": "bin/smem.js" },
-  "files": ["bin/smem.js", "README.md"],
+  "files": ["bin/smem.js", "README.md", "LICENSE"],
   "engines": { "node": ">=18" },
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/elishmasocialtweebs/Grounded-.ai.git", "directory": "packaging/npm" },

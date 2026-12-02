@@ -286,3 +286,7 @@ smem/            config, db, text, bm25, embed, extract, memory, ingest, service
 smem/connectors/ base, github, notion, web
 tests/           169 tests: rules, isolation, ingest, link safety, model fallback, meaning-based search, connectors, client, MCP server and Claude Code plugin
 ```
+
+## License
+
+MIT. See `LICENSE`.

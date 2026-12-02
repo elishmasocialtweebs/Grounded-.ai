@@ -79,3 +79,16 @@ def test_every_command_has_help():
         with pytest.raises(SystemExit) as e:
             p.parse_args([cmd, "--help"])
         assert e.value.code == 0
+
+
+def test_the_license_file_matches_what_the_package_files_declare():
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    text = (root / "LICENSE").read_text()
+    meta = (root / "pyproject.toml").read_text()
+    assert text.startswith("MIT License") and 'license = "MIT"' in meta and 'license-files = ["LICENSE"]' in meta
+    assert re.search(r"Copyright \(c\) 2026 Elishma Talkar", text)
+    assert (root / "packaging" / "npm" / "LICENSE").read_text() == text
+    assert "MIT" in (root / "packaging" / "homebrew" / "smem.rb").read_text()

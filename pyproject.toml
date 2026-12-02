@@ -9,6 +9,7 @@ description = "A self-hosted memory layer for AI apps: facts, profiles, document
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Elishma Talkar" }]
 keywords = ["memory", "ai", "mcp", "rag", "llm", "agents"]
 classifiers = [

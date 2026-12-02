@@ -62,9 +62,16 @@ test("forwards standard input, which the MCP server needs", () => {
   assert.strictEqual(r.stdout, '{"jsonrpc":"2.0"}');
 });
 
+test("the npm package ships the same license as the project", () => {
+  const here = fs.readFileSync(path.join(__dirname, "..", "LICENSE"), "utf8");
+  const root = fs.readFileSync(path.join(__dirname, "..", "..", "..", "LICENSE"), "utf8");
+  assert.strictEqual(here, root);
+  assert.match(here, /^MIT License/);
+});
+
 test("the package file names the right bins and publishes only what it needs", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
   assert.deepStrictEqual(Object.keys(pkg.bin).sort(), ["smem", "smem-memory"]);
-  assert.deepStrictEqual(pkg.files, ["bin/smem.js", "README.md"]);
+  assert.deepStrictEqual(pkg.files, ["bin/smem.js", "README.md", "LICENSE"]);
   assert.strictEqual(pkg.name, "smem-memory");
 });

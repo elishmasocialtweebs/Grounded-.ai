@@ -7,7 +7,7 @@ class Smem < Formula
   desc "Self-hosted memory layer for AI apps: facts, profiles, documents, search and an MCP server"
   homepage "https://github.com/elishmasocialtweebs/Grounded-.ai"
   url "https://files.pythonhosted.org/packages/source/s/smem-memory/smem_memory-0.1.0.tar.gz"
-  sha256 "63397be45121dbd379be8b07f8f30f5a7097edb6710785f21803aae17f238072"
+  sha256 "e4172bf215929bf5ad8c386ea8749776a9eca40b4f6a48e1c718ee7f743b07ae"
   license "MIT"
 
   depends_on "python@3.13"
