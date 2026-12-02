@@ -54,7 +54,8 @@ Small models return less reliable facts; replies are validated either way.
 ### Meaning-based search
 
 On by default if the `fastembed` package is installed (it is in `requirements.txt`). The first start downloads a small
-model (about 130 MB, once) and runs it on your own machine: no key, no per-use cost. Settings:
+model (about 65 MB) and runs it on your own machine: no key, no per-use cost. It is cached in your system's temporary
+folder, so a restart of the Mac can trigger one more download. Settings:
 
 ```bash
 export SMEM_EMBEDDINGS=none     # keyword search only
