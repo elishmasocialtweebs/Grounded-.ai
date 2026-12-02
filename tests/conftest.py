@@ -25,7 +25,7 @@ def db():
 
 @pytest.fixture()
 def settings():
-    return Settings(db_path=":memory:", anthropic_api_key="", admin_key="admin-secret")
+    return Settings(db_path=":memory:", anthropic_api_key="", admin_key="admin-secret", embeddings="none")
 
 
 @pytest.fixture()

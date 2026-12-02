@@ -30,7 +30,7 @@ class MemoryStore:
     def apply(self, tenant_id: int, namespace: str, facts: list[Fact], source_doc_id: int | None = None, at: float | None = None) -> dict[str, int]:
         """Store facts. Returns counts: added, refreshed, superseded."""
         at = now() if at is None else at
-        counts = {"added": 0, "refreshed": 0, "superseded": 0}
+        counts: dict = {"added": 0, "refreshed": 0, "superseded": 0, "_new_ids": []}
         with self.db.tx() as c:
             for f in facts:
                 subj, attr, val = _norm(f.subject), f.attribute, _norm(f.value)
@@ -50,13 +50,14 @@ class MemoryStore:
                         c.execute("UPDATE memories SET status=? WHERE id=?", (SUPERSEDED, r["id"]))
                         counts["superseded"] += 1
                     supersedes = active[-1]["id"]
-                c.execute(
+                cur = c.execute(
                     "INSERT INTO memories(tenant_id, namespace, subject, attribute, value, text, kind, status, confidence, "
                     "source_doc_id, supersedes_id, created_at, last_seen_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (tenant_id, namespace, f.subject.strip(), attr, f.value.strip(), f.text, f.kind, ACTIVE, f.confidence,
                      source_doc_id, supersedes, at, at),
                 )
                 counts["added"] += 1
+                counts["_new_ids"].append(int(cur.lastrowid))
         return counts
 
     def forget(self, tenant_id: int, namespace: str, memory_id: int) -> bool:

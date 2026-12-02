@@ -86,7 +86,17 @@ class Database:
         self._lock = threading.RLock()
         with self._lock:
             self._conn.executescript(SCHEMA)
+            self._migrate()
             self._conn.commit()
+
+    def _migrate(self) -> None:
+        """Add columns that older databases lack. Safe to run every start."""
+        for table in ("chunks", "memories"):
+            have = {r["name"] for r in self._conn.execute(f"PRAGMA table_info({table})")}
+            if "embedding" not in have:
+                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN embedding BLOB")
+            if "embed_model" not in have:
+                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN embed_model TEXT")
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:

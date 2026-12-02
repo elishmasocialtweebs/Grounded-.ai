@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from .config import Settings, get_settings
 from .db import Database
+from .embed import Embedder
 from .extract import Extractor
 from .ingest import IngestError, check_url, fetch_url, load_bytes
 from .service import MemoryService, NotFound
@@ -69,10 +70,14 @@ class TenantIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
 
-def create_app(settings: Settings | None = None, db: Database | None = None, extractor: Extractor | None = None) -> FastAPI:
+_AUTO = object()
+
+
+def create_app(settings: Settings | None = None, db: Database | None = None, extractor: Extractor | None = None,
+               embedder: Embedder | None | object = _AUTO) -> FastAPI:
     settings = settings or get_settings()
     db = db or Database(settings.db_path)
-    service = MemoryService(db, extractor, settings)
+    service = MemoryService(db, extractor, settings) if embedder is _AUTO else MemoryService(db, extractor, settings, embedder)  # type: ignore[arg-type]
     app = FastAPI(title="smem", version="0.1.0", description="A memory layer for AI apps: documents, facts, profiles and search.")
     app.state.db, app.state.service = db, service
 
@@ -94,7 +99,7 @@ def create_app(settings: Settings | None = None, db: Database | None = None, ext
 
     @app.get("/health")
     def health() -> dict:
-        return {"ok": True, "extractor": service.extractor.name}
+        return {"ok": True, "extractor": service.extractor.name, "embeddings": service.embedder.name if service.embedder else "off"}
 
     # ---- admin: tenants ---------------------------------------------------
     @app.post("/v1/admin/tenants", dependencies=[Depends(admin)])
@@ -185,6 +190,11 @@ def create_app(settings: Settings | None = None, db: Database | None = None, ext
     @app.get("/v1/profile")
     def profile(tid: T, namespace: str = "default", subject: str = "user") -> dict:
         return service.profile(tid, _ns(namespace), subject)
+
+    @app.post("/v1/reindex")
+    def reindex(tid: T) -> dict:
+        """Embed anything stored without a vector (for example, data added before embeddings were switched on)."""
+        return service.reindex(tid)
 
     @app.delete("/v1/namespaces/{namespace}")
     def delete_namespace(namespace: str, tid: T) -> dict:

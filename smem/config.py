@@ -21,6 +21,15 @@ class Settings:
     llm_base_url: str = os.environ.get("SMEM_LLM_BASE_URL", "")
     llm_model: str = os.environ.get("SMEM_LLM_MODEL", "")
     llm_timeout: float = float(os.environ.get("SMEM_LLM_TIMEOUT", "45"))
+    # Meaning-based search. auto = local model if the fastembed library is installed; local | api | none.
+    #   api: SMEM_EMBED_PROVIDER=gemini|openai (or SMEM_EMBED_BASE_URL), SMEM_EMBED_API_KEY, SMEM_EMBED_MODEL
+    embeddings: str = os.environ.get("SMEM_EMBEDDINGS", "auto").strip().lower()
+    embed_provider: str = os.environ.get("SMEM_EMBED_PROVIDER", "").strip().lower()
+    embed_api_key: str = os.environ.get("SMEM_EMBED_API_KEY", "")
+    embed_base_url: str = os.environ.get("SMEM_EMBED_BASE_URL", "")
+    embed_model: str = os.environ.get("SMEM_EMBED_MODEL", "")
+    # Matches with a similarity below this are ignored. Empty = the embedder's own default.
+    min_similarity: str = os.environ.get("SMEM_MIN_SIMILARITY", "")
     # Admin key that may create tenants. Leave empty to disable the admin endpoint.
     admin_key: str = os.environ.get("SMEM_ADMIN_KEY", "")
     chunk_words: int = int(os.environ.get("SMEM_CHUNK_WORDS", "180"))

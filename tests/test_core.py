@@ -61,7 +61,8 @@ def test_new_value_replaces_old_for_single_attributes_and_history_is_kept(db: Da
     m = MemoryStore(db)
     m.apply(tid, "default", [f("location", "Mumbai")], at=100)
     counts = m.apply(tid, "default", [f("location", "Pune")], at=200)
-    assert counts == {"added": 1, "refreshed": 0, "superseded": 1}
+    assert {k: v for k, v in counts.items() if k != "_new_ids"} == {"added": 1, "refreshed": 0, "superseded": 1}
+    assert len(counts["_new_ids"]) == 1
     active = m.list(tid, "default")
     assert [r["value"] for r in active] == ["Pune"]
     hist = m.history(tid, "default", "user", "location")
@@ -74,7 +75,8 @@ def test_same_fact_again_refreshes_instead_of_duplicating(db, tenant_a):
     m = MemoryStore(db)
     m.apply(tid, "default", [f("location", "Mumbai")], at=100)
     counts = m.apply(tid, "default", [f("location", " mumbai ")], at=300)
-    assert counts == {"added": 0, "refreshed": 1, "superseded": 0}
+    assert {k: v for k, v in counts.items() if k != "_new_ids"} == {"added": 0, "refreshed": 1, "superseded": 0}
+    assert counts["_new_ids"] == []
     assert len(m.list(tid, "default")) == 1 and m.list(tid, "default")[0]["last_seen_at"] == 300
 
 

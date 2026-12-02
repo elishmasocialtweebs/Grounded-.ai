@@ -14,7 +14,7 @@ Status: **step 1 of the build (the core)**. See "What is not built yet" below.
 | Learn facts | Claude reads what the user said and returns short facts. Without a key, simple rules are used. |
 | Update memory | A new value for a one-value fact ("lives in") replaces the old one. History is kept. |
 | Profile | Lasting facts, plus recent activity from the last 30 days. |
-| Search | One call over facts and documents (`hybrid`, `memories` or `documents`). Word matching (BM25). |
+| Search | One call over facts and documents (`hybrid`, `memories` or `documents`). Keyword search (BM25) and meaning-based search (a local embedding model) are merged by rank. Each result says whether it matched by `keyword`, `meaning` or `both`. |
 | Isolation | Each API key belongs to one tenant. Data is split by tenant, then by namespace. |
 | Forgetting | Forget one fact, delete a document (its facts are forgotten too), or erase a namespace. |
 
@@ -23,7 +23,7 @@ Status: **step 1 of the build (the core)**. See "What is not built yet" below.
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest            # 49 tests
+.venv/bin/python -m pytest            # 70 tests
 
 export SMEM_ADMIN_KEY=choose-a-long-random-string
 .venv/bin/uvicorn smem.main:app --reload
@@ -51,6 +51,24 @@ There is no default model name for Groq or Gemini, because model names change. A
 stops the server at startup with a clear message, and a key is never sent to a service you did not name.
 Small models return less reliable facts; replies are validated either way.
 
+### Meaning-based search
+
+On by default if the `fastembed` package is installed (it is in `requirements.txt`). The first start downloads a small
+model (about 130 MB, once) and runs it on your own machine: no key, no per-use cost. Settings:
+
+```bash
+export SMEM_EMBEDDINGS=none     # keyword search only
+export SMEM_EMBEDDINGS=local    # always use the local model
+export SMEM_EMBED_MODEL=BAAI/bge-base-en-v1.5   # a different local model (re-run POST /v1/reindex after changing)
+
+# or an embeddings service (Gemini and OpenAI offer OpenAI-style /embeddings)
+export SMEM_EMBEDDINGS=api SMEM_EMBED_PROVIDER=gemini SMEM_EMBED_API_KEY=... SMEM_EMBED_MODEL=<a model name from Google's list>
+```
+
+Matches below a similarity cut-off are dropped, so an unrelated question returns nothing (`SMEM_MIN_SIMILARITY` to
+change it). Vectors from a different model are ignored until `POST /v1/reindex` re-embeds them. If the model is down,
+search falls back to keywords. `/health` shows which model is active.
+
 Open http://localhost:8000/docs for the interactive API.
 
 Create a customer key (shown once; only its hash is stored):
@@ -71,6 +89,7 @@ Then use the key as `Authorization: Bearer sm_...`.
 | POST | `/v1/documents` | Add text (`content`) or a web page (`url`); `extract_facts` also learns facts |
 | POST | `/v1/documents/upload` | Upload a PDF, Markdown, text or HTML file |
 | POST | `/v1/search` | `{"q": "...", "namespace": "...", "mode": "hybrid"}` |
+| POST | `/v1/reindex` | Embed anything stored without a vector, or with a vector from another model |
 | GET | `/v1/profile` | Lasting facts and recent activity for a subject |
 | GET | `/v1/memories`, `/v1/memories/history` | List facts, or the history of one fact |
 | DELETE | `/v1/memories/{id}`, `/v1/documents/{id}`, `/v1/namespaces/{ns}` | Forget or erase |
@@ -89,7 +108,7 @@ Then use the key as `Authorization: Bearer sm_...`.
 
 ## What is not built yet
 
-* Meaning-based search (embeddings). Today it is word matching, so paraphrases can be missed.
+* Better ranking of short facts: a small model can rank "where is her job" close to "lives in Pune". A larger model helps; accuracy tests will show by how much.
 * A graph view of how facts connect.
 * Connectors (Google Drive, Notion, Gmail, GitHub), SDKs, an MCP server and plugins.
 * Rate limits and usage billing per tenant.
@@ -99,6 +118,6 @@ Then use the key as `Authorization: Bearer sm_...`.
 ## Layout
 
 ```
-smem/            config, db, text, bm25, extract, memory, ingest, service, api
-tests/           49 tests: rules, isolation, ingest, link safety, model fallback
+smem/            config, db, text, bm25, embed, extract, memory, ingest, service, api
+tests/           70 tests: rules, isolation, ingest, link safety, model fallback, meaning-based search
 ```
