@@ -112,10 +112,10 @@ class MemoryService:
         chunks = chunk_text(text, self.settings.chunk_words, self.settings.chunk_overlap)
         with self.db.tx() as c:
             cur = c.execute(
-                "INSERT INTO documents(tenant_id, namespace, title, source, kind, metadata, created_at, connection_id, external_id, content_hash) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO documents(tenant_id, namespace, title, source, kind, metadata, created_at, connection_id, external_id, content_hash, chunk_overlap) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (tenant_id, namespace, (title or "Untitled")[:200], source[:500], kind, json.dumps(metadata or {})[:4000], now(),
-                 connection_id, external_id, content_hash),
+                 connection_id, external_id, content_hash, self.settings.chunk_overlap),
             )
             doc_id = int(cur.lastrowid)
             c.executemany(
@@ -184,6 +184,29 @@ class MemoryService:
             for table in ("memories", "chunks", "documents", "connections"):
                 counts[table] = c.execute(f"DELETE FROM {table} WHERE tenant_id=? AND namespace=?", (tenant_id, namespace)).rowcount
         return {"namespace": namespace, "deleted": counts}
+
+    def get_document(self, tenant_id: int, namespace: str, document_id: int, max_chars: int = 100_000) -> dict:
+        """One document with its full text, rebuilt from its overlapping passages. Scoped to tenant AND namespace."""
+        rows = self.db.query("SELECT id, title, source, kind, created_at, chunk_overlap FROM documents WHERE id=? AND tenant_id=? AND namespace=?",
+                             (document_id, tenant_id, namespace))
+        if not rows:
+            raise NotFound("document not found")
+        d = rows[0]
+        overlap = d["chunk_overlap"] if d["chunk_overlap"] is not None else self.settings.chunk_overlap
+        chunks = [r["text"] for r in self.db.query("SELECT text FROM chunks WHERE document_id=? ORDER BY position", (document_id,))]
+        words = chunks[0].split() if chunks else []
+        for c in chunks[1:]:
+            words.extend(c.split()[overlap:])  # every window after the first repeats its first `overlap` words
+        text = " ".join(words)
+        truncated = len(text) > max_chars
+        return {"id": d["id"], "title": d["title"], "source": d["source"], "kind": d["kind"], "created_at": d["created_at"],
+                "text": text[:max_chars], "truncated": truncated}
+
+    def get_memory(self, tenant_id: int, namespace: str, memory_id: int) -> dict:
+        rows = self.db.query("SELECT * FROM memories WHERE id=? AND tenant_id=? AND namespace=? AND status=?", (memory_id, tenant_id, namespace, ACTIVE))
+        if not rows:
+            raise NotFound("memory not found")
+        return dict(rows[0])
 
     def list_documents(self, tenant_id: int, namespace: str) -> list[dict]:
         rows = self.db.query(

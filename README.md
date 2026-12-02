@@ -4,7 +4,7 @@ A small memory layer for AI apps, built from scratch. It stores documents and co
 short facts about people and things, keeps a profile per user, and searches both facts and documents
 in one call. Each customer's data is kept separate.
 
-Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Python client + MCP server + Claude Code plugin + hosted (web) MCP server, step 1**. See "What is not built yet" below.
+Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Python client + MCP server + Claude Code plugin + hosted (web) MCP server, steps 1 and 2**. See "What is not built yet" below.
 
 ## What it does
 
@@ -23,7 +23,7 @@ Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Pytho
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest            # 144 tests
+.venv/bin/python -m pytest            # 169 tests
 
 export SMEM_ADMIN_KEY=choose-a-long-random-string
 .venv/bin/uvicorn smem.main:app --reload
@@ -161,7 +161,7 @@ server above with its 8 tools, a guide skill, and slash commands (`/smem-memory:
 
 ## Hosted (web) MCP server
 
-The same 8 tools, served over HTTP by the smem server itself at `/mcp`, so a tool that cannot run a local program can
+The same 8 tools plus the two research tools `search` and `fetch` (10 in all), served over HTTP by the smem server itself at `/mcp`, so a tool that cannot run a local program can
 reach your memory. Off by default.
 
 ```bash
@@ -176,13 +176,34 @@ customer, so one customer cannot reach another's data. The same input checks as 
 private web addresses). Requests are capped at 1 MB, and requests for other host names or origins are refused
 (DNS-rebinding protection; the allowed names come from `SMEM_PUBLIC_URL`). No per-visitor session is kept in memory.
 
-**This is step 1 of making it work from ChatGPT. It is not ready to put on the public internet:**
+### `search` and `fetch` (for ChatGPT's research features)
+
+OpenAI's connector documentation says a server used for deep research and company knowledge should offer two read-only tools
+with these exact shapes, and the hosted server follows them:
+
+| Tool | Input | Output |
+|---|---|---|
+| `search` | `query` | `{"results": [{"id", "title", "url"}]}` |
+| `fetch` | `id` | `{"id", "title", "text", "url", "metadata"}` |
+
+The output is returned both as structured data and as the same JSON in one text item. Both tools are marked read-only. Ids are
+`doc:<n>` (a saved document; several passages of one document become one result, and `fetch` returns the whole document) and
+`memory:<n>` (a remembered fact). ChatGPT only creates a citation when `url` is non-empty, so a document with no web address gets
+`smem://documents/<n>`. Whether ChatGPT accepts a non-web address as a citation is not confirmed.
+
+* Both tools read **one memory space** (`SMEM_MCP_NAMESPACE`, default `default`), because ChatGPT cannot choose one and a customer
+  key may serve several people. An id from another space, or from another customer, is "not found".
+* A document's text is rebuilt from its stored passages, so line breaks collapse to spaces but no words are lost. Text over
+  100,000 characters is cut and `metadata.truncated` says so.
+* Malformed ids are refused with a clear message. Text that looks like an instruction is returned as plain data.
+
+**This is steps 1 and 2 of making it work from ChatGPT. It is not ready to put on the public internet:**
 
 * Sign-in is a customer key only. ChatGPT's connector recommends OAuth, which is not built (step 4). The server's discovery
   document currently names itself as the authorization server, but has no sign-in endpoints.
 * There are no rate limits, and storage is a single SQLite file.
-* `search` and `fetch` tools for ChatGPT's research features are not added yet (step 2).
 * Hosting with HTTPS is not set up (step 3).
+* It has not been connected to ChatGPT itself; the tools are tested against the format in OpenAI's documentation.
 
 ## API
 
@@ -228,5 +249,5 @@ private web addresses). Requests are capped at 1 MB, and requests for other host
 ```
 smem/            config, db, text, bm25, embed, extract, memory, ingest, service, secrets, sync, api, client, mcp_server, mcp_http, validation
 smem/connectors/ base, github, notion, web
-tests/           144 tests: rules, isolation, ingest, link safety, model fallback, meaning-based search, connectors, client, MCP server and Claude Code plugin
+tests/           169 tests: rules, isolation, ingest, link safety, model fallback, meaning-based search, connectors, client, MCP server and Claude Code plugin
 ```

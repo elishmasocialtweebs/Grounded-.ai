@@ -108,7 +108,7 @@ class Database:
     def _migrate(self) -> None:
         """Add columns that older databases lack. Safe to run every start."""
         have = {r["name"] for r in self._conn.execute("PRAGMA table_info(documents)")}
-        for col, typ in (("connection_id", "INTEGER"), ("external_id", "TEXT"), ("content_hash", "TEXT")):
+        for col, typ in (("connection_id", "INTEGER"), ("external_id", "TEXT"), ("content_hash", "TEXT"), ("chunk_overlap", "INTEGER")):
             if col not in have:
                 self._conn.execute(f"ALTER TABLE documents ADD COLUMN {col} {typ}")
         self._conn.execute("CREATE INDEX IF NOT EXISTS ix_documents_conn ON documents(connection_id, external_id)")

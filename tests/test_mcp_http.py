@@ -83,7 +83,7 @@ def test_a_valid_key_can_use_the_tools(hosted, tenant_a):
     _, key = tenant_a
     assert asyncio.run(with_session(hosted, key, lambda s: s.list_tools())).tools  # a non-empty tool list
     names = {t.name for t in asyncio.run(with_session(hosted, key, lambda s: s.list_tools())).tools}
-    assert names == {"remember", "recall", "get_profile", "save_note", "save_link", "list_memories", "forget", "sync_connection"}
+    assert names == {"remember", "recall", "get_profile", "save_note", "save_link", "list_memories", "forget", "sync_connection", "search", "fetch"}
     err, text = tool(hosted, key, "remember", {"text": "My name is Priya. I live in Pune."})
     assert not err and '"learned": 2' in text
     err, text = tool(hosted, key, "get_profile")

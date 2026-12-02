@@ -32,6 +32,8 @@ from .sync import Busy, ConnectionService
 from .validation import check_namespace
 
 MAX_BODY_BYTES = 1_048_576  # a tool call is small; refuse anything bigger than 1 MB
+SEARCH_RESULTS = 10         # results returned by `search`
+FETCH_MAX_CHARS = 100_000   # longest text `fetch` returns
 
 
 class ApiKeyVerifier:
@@ -102,8 +104,47 @@ class LocalBackend:
     def sync(self, connection_id: int) -> dict:
         return self._guard(self.connections.sync, self.tenant_id, int(connection_id))
 
+    # ---- the two tools ChatGPT's research features expect ---------------------------------------------
+    # Ids are "doc:<n>" for a saved document and "memory:<n>" for a remembered fact. Both tools read ONE namespace (self.namespace):
+    # ChatGPT cannot choose one, and a customer key may serve several people, so the default is a single, configured space.
+    @staticmethod
+    def _url_for(kind: str, item_id: int, source: str) -> str:
+        """ChatGPT only makes a citation when the url is non-empty. Use the real web address when there is one."""
+        return source if source.startswith(("http://", "https://")) else f"smem://{kind}/{item_id}"
 
-def build_http_mcp(service: MemoryService, connections: ConnectionService, public_url: str):
+    def research_search(self, query: str) -> list[dict]:
+        hits = self._guard(self.service.search, self.tenant_id, self._ns(None), query, "hybrid", SEARCH_RESULTS * 3)
+        out: list[dict] = []
+        seen: set[str] = set()
+        for h in hits:  # best first; several passages of one document collapse to one result
+            if h["type"] == "chunk":
+                key, title, url = f"doc:{h['document_id']}", h.get("title") or "Document", self._url_for("documents", h["document_id"], h.get("source") or "")
+            else:
+                key, title, url = f"memory:{h['id']}", f"Fact: {h['text'][:80]}", self._url_for("memories", h["id"], "")
+            if key not in seen:
+                seen.add(key)
+                out.append({"id": key, "title": title, "url": url})
+            if len(out) >= SEARCH_RESULTS:
+                break
+        return out
+
+    def research_fetch(self, item_id: str) -> dict:
+        kind, _, num = (item_id or "").partition(":")
+        if kind not in ("doc", "memory") or not num.isdigit() or len(num) > 12:
+            raise SmemError(422, "id must look like 'doc:12' or 'memory:7' (use an id returned by search)")
+        ns, n = self._ns(None), int(num)
+        if kind == "doc":
+            d = self._guard(self.service.get_document, self.tenant_id, ns, n, FETCH_MAX_CHARS)
+            meta = {"kind": str(d["kind"]), "namespace": ns}
+            if d["truncated"]:
+                meta["truncated"] = "true"
+            return {"id": item_id, "title": d["title"], "text": d["text"], "url": self._url_for("documents", n, d["source"] or ""), "metadata": meta}
+        m = self._guard(self.service.get_memory, self.tenant_id, ns, n)
+        return {"id": item_id, "title": f"Fact: {m['text'][:80]}", "text": f"{m['subject']}: {m['text']}",
+                "url": self._url_for("memories", n, ""), "metadata": {"kind": str(m["kind"]), "about": str(m["subject"]), "attribute": str(m["attribute"]), "namespace": ns}}
+
+
+def build_http_mcp(service: MemoryService, connections: ConnectionService, public_url: str, namespace: str = "default"):
     """Return the Starlette app that serves MCP at <public_url>/mcp."""
     public_url = public_url.rstrip("/")
     parsed = urlparse(public_url)
@@ -115,12 +156,12 @@ def build_http_mcp(service: MemoryService, connections: ConnectionService, publi
         token = get_access_token()
         if token is None:  # cannot happen behind the sign-in layer; fail closed if it ever does
             raise SmemError(401, "not signed in")
-        return LocalBackend(int(token.client_id), service, connections)
+        return LocalBackend(int(token.client_id), service, connections, namespace)
 
     # validate_token_resource is False because a customer key is not issued "for" a resource. When OAuth tokens replace
     # customer keys this must become True, so a token issued for another service is refused.
     auth = AuthSettings(issuer_url=public_url, resource_server_url=f"{public_url}/mcp", required_scopes=["memory"], validate_token_resource=False)
-    server: MCPServer = build_server(backend_factory=backend, token_verifier=ApiKeyVerifier(service.db), auth=auth)
+    server: MCPServer = build_server(backend_factory=backend, research_tools=True, token_verifier=ApiKeyVerifier(service.db), auth=auth)
     app = server.streamable_http_app(
         stateless_http=True,
         json_response=True,

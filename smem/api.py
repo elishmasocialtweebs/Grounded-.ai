@@ -98,7 +98,7 @@ def create_app(settings: Settings | None = None, db: Database | None = None, ext
     if settings.mcp_http:
         from .mcp_http import build_http_mcp
 
-        _, mcp_app = build_http_mcp(service, connections, settings.public_url)
+        _, mcp_app = build_http_mcp(service, connections, settings.public_url, settings.mcp_namespace)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):  # the MCP part needs its own start-up and shut-down
