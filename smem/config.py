@@ -40,6 +40,16 @@ class Settings:
     public_url: str = os.environ.get("SMEM_PUBLIC_URL", "http://localhost:8000").strip()
     # The one memory space the hosted tools use when a tool is not given one (ChatGPT's `search` and `fetch` cannot choose).
     mcp_namespace: str = os.environ.get("SMEM_MCP_NAMESPACE", "default").strip()
+    # Running for real users. "production" makes the server refuse to start with an unsafe setup (see smem/preflight.py).
+    env: str = os.environ.get("SMEM_ENV", "").strip().lower()
+    # Rate limits, per minute. Held in memory, so they apply per process: run one worker (see DEPLOY.md).
+    rate_limit: int = int(os.environ.get("SMEM_RATE_LIMIT", "120"))            # per customer key
+    rate_limit_ip: int = int(os.environ.get("SMEM_RATE_LIMIT_IP", "600"))      # per address, whatever keys it sends
+    auth_fail_limit: int = int(os.environ.get("SMEM_AUTH_FAIL_LIMIT", "20"))   # refused requests per address, then it is blocked for a minute
+    admin_rate_limit: int = int(os.environ.get("SMEM_ADMIN_RATE_LIMIT", "10"))  # admin requests per address
+    # Only when a trusted proxy (the hosting platform) sets X-Forwarded-For: use its address as the caller's address.
+    trust_proxy: bool = os.environ.get("SMEM_TRUST_PROXY", "").strip().lower() in ("1", "true", "yes")
+    embed_cache: str = os.environ.get("SMEM_EMBED_CACHE", "")   # a folder to keep the downloaded embedding model in
     # Admin key that may create tenants. Leave empty to disable the admin endpoint.
     admin_key: str = os.environ.get("SMEM_ADMIN_KEY", "")
     chunk_words: int = int(os.environ.get("SMEM_CHUNK_WORDS", "180"))

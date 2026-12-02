@@ -99,6 +99,12 @@ class Database:
         self._conn = sqlite3.connect(path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA foreign_keys = ON")
+        if path != ":memory:":
+            # A server handles several requests at once: write-ahead logging lets readers and one writer work together,
+            # and the timeout makes a busy writer wait a moment instead of failing.
+            self._conn.execute("PRAGMA journal_mode = WAL")
+            self._conn.execute("PRAGMA busy_timeout = 5000")
+            self._conn.execute("PRAGMA synchronous = NORMAL")
         self._lock = threading.RLock()
         with self._lock:
             self._conn.executescript(SCHEMA)

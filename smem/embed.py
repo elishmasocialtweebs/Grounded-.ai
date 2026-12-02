@@ -77,8 +77,9 @@ class FastEmbedEmbedder:
 
     default_min_similarity = 0.45  # measured for bge-small: related text scores about 0.5+, unrelated about 0.4
 
-    def __init__(self, model: str = LOCAL_DEFAULT_MODEL):
+    def __init__(self, model: str = LOCAL_DEFAULT_MODEL, cache_dir: str | None = None):
         self.model_name = model
+        self.cache_dir = cache_dir or None
         self.name = f"fastembed:{model}"
         self._model = None
         self._lock = threading.Lock()
@@ -91,7 +92,7 @@ class FastEmbedEmbedder:
                 except ImportError as exc:
                     raise EmbeddingError("the 'fastembed' package is not installed") from exc
                 try:
-                    self._model = TextEmbedding(self.model_name)
+                    self._model = TextEmbedding(self.model_name, cache_dir=self.cache_dir) if self.cache_dir else TextEmbedding(self.model_name)
                 except Exception as exc:  # noqa: BLE001 - download or model errors come in many types
                     raise EmbeddingError(f"could not load the model: {exc.__class__.__name__}") from exc
             return self._model
@@ -156,11 +157,11 @@ def build_embedder(s: Settings) -> Embedder | None:
             raise ValueError("SMEM_EMBEDDINGS=api needs SMEM_EMBED_MODEL (model names change, so there is no default)")
         return OpenAICompatEmbedder(s.embed_api_key, base, s.embed_model, s.llm_timeout)
     if mode == "local":
-        return FastEmbedEmbedder(s.embed_model or LOCAL_DEFAULT_MODEL)
+        return FastEmbedEmbedder(s.embed_model or LOCAL_DEFAULT_MODEL, s.embed_cache)
     if mode == "auto":
         try:
             import fastembed  # noqa: F401
         except ImportError:
             return None
-        return FastEmbedEmbedder(s.embed_model or LOCAL_DEFAULT_MODEL)
+        return FastEmbedEmbedder(s.embed_model or LOCAL_DEFAULT_MODEL, s.embed_cache)
     raise ValueError("SMEM_EMBEDDINGS must be auto, local, api or none")

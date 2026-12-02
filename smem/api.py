@@ -8,6 +8,7 @@ read as ordinary query parameters and the routes would be left unprotected.
 """
 
 import hmac
+import sys
 from contextlib import asynccontextmanager
 import re
 from typing import Annotated, Literal
@@ -15,7 +16,9 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
+from . import preflight
 from .config import Settings, get_settings
+from .ratelimit import RateLimitMiddleware
 from .db import Database
 from .embed import Embedder
 from .extract import Extractor
@@ -86,8 +89,14 @@ _AUTO = object()
 
 
 def create_app(settings: Settings | None = None, db: Database | None = None, extractor: Extractor | None = None,
-               embedder: Embedder | None | object = _AUTO, client_factory=None) -> FastAPI:  # noqa: ANN001
+               embedder: Embedder | None | object = _AUTO, client_factory=None, rate_clock=None) -> FastAPI:  # noqa: ANN001
     settings = settings or get_settings()
+    if settings.env == "production":
+        errors, warnings = preflight.check(settings)
+        for w in warnings:
+            print(f"smem warning: {w}", file=sys.stderr)
+        if errors:
+            raise SystemExit("smem refuses to start in production:\n  - " + "\n  - ".join(errors))
     db = db or Database(settings.db_path)
     service = MemoryService(db, extractor, settings) if embedder is _AUTO else MemoryService(db, extractor, settings, embedder)  # type: ignore[arg-type]
     from .sync import default_client
@@ -110,6 +119,7 @@ def create_app(settings: Settings | None = None, db: Database | None = None, ext
 
     app = FastAPI(lifespan=lifespan, title="smem", version="0.1.0", description="A memory layer for AI apps: documents, facts, profiles and search.")
     app.state.db, app.state.service = db, service
+    app.add_middleware(RateLimitMiddleware, settings=settings, **({"clock": rate_clock} if rate_clock else {}))
 
     def tenant(authorization: Annotated[str | None, Header()] = None) -> int:
         if not authorization or not authorization.lower().startswith("bearer "):

@@ -4,7 +4,7 @@ A small memory layer for AI apps, built from scratch. It stores documents and co
 short facts about people and things, keeps a profile per user, and searches both facts and documents
 in one call. Each customer's data is kept separate.
 
-Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Python client + MCP server + Claude Code plugin + hosted (web) MCP server, steps 1 and 2**. See "What is not built yet" below.
+Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Python client + MCP server + Claude Code plugin + hosted (web) MCP server, steps 1 and 2, with step 3 (hosting readiness) prepared**. See "What is not built yet" below.
 
 ## What it does
 
@@ -201,9 +201,11 @@ The output is returned both as structured data and as the same JSON in one text 
 
 * Sign-in is a customer key only. ChatGPT's connector recommends OAuth, which is not built (step 4). The server's discovery
   document currently names itself as the authorization server, but has no sign-in endpoints.
-* There are no rate limits, and storage is a single SQLite file.
-* Hosting with HTTPS is not set up (step 3).
+* Rate limits, a production start-up check, backups and a Dockerfile now exist (see DEPLOY.md), but nothing is hosted yet and the Docker image has not been built here. Storage is still one SQLite file on one machine.
 * It has not been connected to ChatGPT itself; the tools are tested against the format in OpenAI's documentation.
+
+## Hosting
+See `DEPLOY.md`: settings, rules (one worker, persistent disk, HTTPS), backups (`python -m smem.backup`), and what is still missing.
 
 ## API
 
