@@ -251,9 +251,14 @@ def test_the_launcher_falls_back_to_uvx_and_asks_for_the_right_package(tmp_path)
 
 
 def test_a_valid_folder_wins_over_an_installed_command(tmp_path):
+    home = tmp_path / "home"
+    (home / ".venv" / "bin").mkdir(parents=True)
+    py = home / ".venv" / "bin" / "python"
+    py.write_text('#!/bin/bash\necho "FROM-FOLDER $@"\n')
+    py.chmod(0o755)
     d = _fake_tool(tmp_path, "smem-mcp", 'echo WRONG-ONE')
-    r = run_launcher({"SMEM_API_KEY": "k", "SMEM_HOME": str(ROOT), "PATH": d + ":/usr/bin:/bin", "SMEM_URL": "http://127.0.0.1:1"})
-    assert "WRONG-ONE" not in r.stdout  # it started the folder's own server instead (which waits for input, then ends)
+    r = run_launcher({"SMEM_API_KEY": "k", "SMEM_HOME": str(home), "PATH": d + ":/usr/bin:/bin"})
+    assert r.returncode == 0 and r.stdout.strip() == "FROM-FOLDER -m smem.mcp_server"
 
 
 def test_the_launcher_error_lists_both_ways_to_fix_it():
