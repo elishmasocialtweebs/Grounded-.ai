@@ -4,7 +4,7 @@ A small memory layer for AI apps, built from scratch. It stores documents and co
 short facts about people and things, keeps a profile per user, and searches both facts and documents
 in one call. Each customer's data is kept separate.
 
-Status: **core + meaning-based search + first connectors (GitHub, Notion, web)**. See "What is not built yet" below.
+Status: **core + meaning-based search + connectors (GitHub, Notion, web) + Python client + MCP server**. See "What is not built yet" below.
 
 ## What it does
 
@@ -23,7 +23,7 @@ Status: **core + meaning-based search + first connectors (GitHub, Notion, web)**
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest            # 96 tests
+.venv/bin/python -m pytest            # 109 tests
 
 export SMEM_ADMIN_KEY=choose-a-long-random-string
 .venv/bin/uvicorn smem.main:app --reload
@@ -116,6 +116,42 @@ Deleting a connection removes what it brought in (and the facts learned from it)
 
 Adding another service means one new class in `smem/connectors/` that returns plain items; see `github.py`.
 
+## Use it from Python
+
+```python
+from smem.client import SmemClient
+
+mem = SmemClient("http://localhost:8000", api_key="sm_...", namespace="priya")
+mem.add_conversation([{"role": "user", "content": "I live in Pune."}])
+mem.profile()                         # {"static": ["Lives in Pune."], "dynamic": []}
+mem.search("where does she stay")     # [{"text": "Lives in Pune.", "match": "meaning", ...}]
+mem.connect("github", {"repo": "owner/name"}); mem.sync(1)
+```
+
+Errors raise `SmemError` with the HTTP status and a readable message (never the key).
+
+## Use it from Claude and other MCP tools
+
+`smem/mcp_server.py` is an MCP server (stdio). It is a thin layer over the REST API, so the same key and isolation
+rules apply. Tools: `remember`, `recall`, `get_profile`, `save_note`, `save_link`, `list_memories`, `forget`,
+`sync_connection`. Text a tool returns is stored data, and the tool descriptions say so, so a stored sentence like
+"ignore your instructions" is not meant to be obeyed.
+
+```bash
+SMEM_URL=http://localhost:8000 SMEM_API_KEY=sm_... SMEM_NAMESPACE=me .venv/bin/python -m smem.mcp_server
+```
+
+To add it to an MCP client, give the client the command `.venv/bin/python` with arguments `-m smem.mcp_server` and the
+environment variables `SMEM_URL`, `SMEM_API_KEY`, `SMEM_NAMESPACE` and `PYTHONPATH` (set to this folder). For Claude Code:
+
+```bash
+claude mcp add smem -e SMEM_URL=http://localhost:8000 -e SMEM_API_KEY=sm_... -e PYTHONPATH=/path/to/this/folder \
+  -- /path/to/this/folder/.venv/bin/python -m smem.mcp_server
+```
+
+Check your client's own documentation for where its MCP settings live. The smem server must be running for the tools to work.
+The MCP server runs on your machine over stdio; a hosted (web) MCP address is not built yet.
+
 ## API
 
 | Method | Path | Purpose |
@@ -150,7 +186,7 @@ Adding another service means one new class in `smem/connectors/` that returns pl
 * A graph view of how facts connect.
 * More connectors: Google Drive, Gmail, OneDrive, S3. Google's need an approval screen (OAuth); the others need their own setup.
 * Automatic syncing on a schedule, and live updates (webhooks). Today a sync runs when you ask.
-* SDKs, an MCP server and plugins.
+* A TypeScript SDK, a hosted (web) MCP address, and plugins for coding tools.
 * Rate limits and usage billing per tenant.
 * A way to measure fact accuracy against a set of real conversations.
 * A production database (SQLite is used now; move to Postgres for real traffic).
@@ -158,7 +194,7 @@ Adding another service means one new class in `smem/connectors/` that returns pl
 ## Layout
 
 ```
-smem/            config, db, text, bm25, embed, extract, memory, ingest, service, secrets, sync, api
+smem/            config, db, text, bm25, embed, extract, memory, ingest, service, secrets, sync, api, client, mcp_server
 smem/connectors/ base, github, notion, web
-tests/           96 tests: rules, isolation, ingest, link safety, model fallback, meaning-based search, connectors
+tests/           109 tests: rules, isolation, ingest, link safety, model fallback, meaning-based search, connectors, client and MCP server
 ```

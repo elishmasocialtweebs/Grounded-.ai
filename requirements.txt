@@ -7,3 +7,4 @@ python-multipart>=0.0.18
 numpy>=1.26
 fastembed>=0.4   # local model for meaning-based search; optional (set SMEM_EMBEDDINGS=none to skip)
 cryptography>=43   # encrypts connector tokens in the database
+mcp>=2,<3         # the MCP server (smem/mcp_server.py); version 2 renamed FastMCP to MCPServer
