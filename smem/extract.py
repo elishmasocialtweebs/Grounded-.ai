@@ -18,6 +18,8 @@ from typing import Protocol
 
 import httpx
 
+from .config import Settings
+
 log = logging.getLogger(__name__)
 
 MAX_FACTS = 40
@@ -161,5 +163,63 @@ def _parse_json_array(reply: str) -> object:
         raise ExtractionError("model reply was not valid JSON") from exc
 
 
-def build_extractor(api_key: str = "", model: str = "claude-sonnet-5-5", timeout: float = 45.0) -> Extractor:
-    return LLMExtractor(api_key, model, timeout) if api_key else RuleExtractor()
+class OpenAICompatExtractor:
+    """Any service that speaks the OpenAI chat-completions format: Groq, Gemini, OpenAI and others."""
+
+    name = "llm"
+
+    def __init__(self, api_key: str, base_url: str, model: str, timeout: float = 45.0, client: httpx.Client | None = None):
+        self.api_key, self.base_url, self.model, self.timeout = api_key, base_url.rstrip("/"), model, timeout
+        self._client = client
+
+    def extract(self, text: str, subject: str = "user") -> list[Fact]:
+        payload = {
+            "model": self.model,
+            "temperature": 0,
+            "max_tokens": 2000,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": f"<content>\n{text[:12000]}\n</content>"},
+            ],
+        }
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        try:
+            client = self._client or httpx.Client(timeout=self.timeout)
+            r = client.post(f"{self.base_url}/chat/completions", headers=headers, json=payload)
+            r.raise_for_status()
+            reply = r.json()["choices"][0]["message"]["content"] or ""
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+            raise ExtractionError(f"model call failed: {exc.__class__.__name__}") from exc
+        return validate_facts(_parse_json_array(reply), subject)
+
+
+# Services with a fixed, documented OpenAI-compatible address.
+OPENAI_COMPAT_PRESETS = {
+    "groq": "https://api.groq.com/openai/v1",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "openai": "https://api.openai.com/v1",
+}
+
+
+def build_extractor(s: Settings) -> Extractor:
+    """Pick the extractor from the settings. A half-set configuration is an error at startup, not a silent downgrade."""
+    provider = s.llm_provider
+    if not provider and s.llm_api_key:
+        # A key must never be sent to a service nobody named: refuse rather than guess one.
+        if not s.llm_base_url:
+            raise ValueError("SMEM_LLM_API_KEY is set: also set SMEM_LLM_PROVIDER (groq, gemini or openai) or SMEM_LLM_BASE_URL")
+        provider = "custom"
+    if provider in ("", "anthropic"):
+        if s.anthropic_api_key:
+            return LLMExtractor(s.anthropic_api_key, s.anthropic_model, s.llm_timeout)
+        if provider == "anthropic":
+            raise ValueError("SMEM_LLM_PROVIDER=anthropic needs ANTHROPIC_API_KEY")
+        return RuleExtractor()
+    base = s.llm_base_url or OPENAI_COMPAT_PRESETS.get(provider, "")
+    if not base:
+        raise ValueError(f"unknown provider '{provider}': use groq, gemini or openai, or set SMEM_LLM_BASE_URL")
+    if not s.llm_api_key:
+        raise ValueError(f"provider '{provider}' needs SMEM_LLM_API_KEY")
+    if not s.llm_model:
+        raise ValueError(f"provider '{provider}' needs SMEM_LLM_MODEL (model names change, so there is no default)")
+    return OpenAICompatExtractor(s.llm_api_key, base, s.llm_model, s.llm_timeout)

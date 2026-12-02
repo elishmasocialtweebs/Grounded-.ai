@@ -23,12 +23,33 @@ Status: **step 1 of the build (the core)**. See "What is not built yet" below.
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest            # 37 tests
+.venv/bin/python -m pytest            # 49 tests
 
 export SMEM_ADMIN_KEY=choose-a-long-random-string
-export ANTHROPIC_API_KEY=...          # optional, set it in your own Terminal
 .venv/bin/uvicorn smem.main:app --reload
 ```
+
+### Which model learns the facts (optional)
+
+With nothing set, simple rules are used. To use a model, set ONE of these in your own Terminal:
+
+```bash
+# Claude
+export ANTHROPIC_API_KEY=...
+
+# Groq (OpenAI-compatible)
+export SMEM_LLM_PROVIDER=groq  SMEM_LLM_API_KEY=...  SMEM_LLM_MODEL=<a model name from Groq's list>
+
+# Gemini (OpenAI-compatible)
+export SMEM_LLM_PROVIDER=gemini  SMEM_LLM_API_KEY=...  SMEM_LLM_MODEL=<a model name from Google's list>
+
+# Any other OpenAI-compatible service
+export SMEM_LLM_API_KEY=...  SMEM_LLM_BASE_URL=https://host/v1  SMEM_LLM_MODEL=...
+```
+
+There is no default model name for Groq or Gemini, because model names change. A half-set configuration
+stops the server at startup with a clear message, and a key is never sent to a service you did not name.
+Small models return less reliable facts; replies are validated either way.
 
 Open http://localhost:8000/docs for the interactive API.
 
@@ -79,5 +100,5 @@ Then use the key as `Authorization: Bearer sm_...`.
 
 ```
 smem/            config, db, text, bm25, extract, memory, ingest, service, api
-tests/           37 tests: rules, isolation, ingest, link safety, model fallback
+tests/           49 tests: rules, isolation, ingest, link safety, model fallback
 ```

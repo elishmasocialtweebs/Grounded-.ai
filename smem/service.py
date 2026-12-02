@@ -22,7 +22,7 @@ class MemoryService:
     def __init__(self, db: Database, extractor: Extractor | None = None, settings: Settings | None = None):
         self.db = db
         self.settings = settings or get_settings()
-        self.extractor = extractor or build_extractor(self.settings.anthropic_api_key, self.settings.anthropic_model, self.settings.llm_timeout)
+        self.extractor = extractor or build_extractor(self.settings)
         self.memories = MemoryStore(db)
 
     # ---- extraction ---------------------------------------------------------
