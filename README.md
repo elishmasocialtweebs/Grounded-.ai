@@ -4,7 +4,7 @@ A small memory layer for AI apps, built from scratch. It stores documents and co
 short facts about people and things, keeps a profile per user, and searches both facts and documents
 in one call. Each customer's data is kept separate.
 
-Status: **step 1 of the build (the core)**. See "What is not built yet" below.
+Status: **core + meaning-based search + first connectors (GitHub, Notion, web)**. See "What is not built yet" below.
 
 ## What it does
 
@@ -23,7 +23,7 @@ Status: **step 1 of the build (the core)**. See "What is not built yet" below.
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest            # 70 tests
+.venv/bin/python -m pytest            # 96 tests
 
 export SMEM_ADMIN_KEY=choose-a-long-random-string
 .venv/bin/uvicorn smem.main:app --reload
@@ -81,6 +81,41 @@ curl -X POST localhost:8000/v1/admin/tenants -H "X-Admin-Key: $SMEM_ADMIN_KEY" \
 
 Then use the key as `Authorization: Bearer sm_...`.
 
+## Connectors
+
+A connector links an outside service to a namespace. A **sync** adds new items, re-reads changed ones, and removes
+items that disappeared (only when the whole listing was read). Unchanged items cost nothing: GitHub compares file
+hashes and Notion compares last-edited times before downloading anything. Syncs run when you ask for them.
+
+| Type | Reads | Needs |
+|---|---|---|
+| `github` | Markdown and text files in one repo (`paths`, `extensions`, `max_files`, `max_bytes` to narrow it) | Nothing for a public repo; a token for a private one |
+| `notion` | Every page shared with your integration, including nested blocks | An integration token (create one in Notion, then share pages with it) |
+| `web` | A website from a start address: same host only, obeys robots.txt, limits on pages and depth | Nothing |
+
+Tokens are stored **encrypted** with a key you keep in the environment, and no reply ever shows them:
+
+```bash
+python -c "from smem.secrets import generate_key; print(generate_key())"   # make a key once, keep it safe
+export SMEM_SECRET_KEY=...                                               # needed only for connectors with a token
+```
+
+Losing that key means stored tokens can no longer be read; you would add the connections again.
+
+```bash
+# public GitHub repo, no token
+curl -X POST localhost:8000/v1/connections -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"type":"github","namespace":"docs","config":{"repo":"owner/name"}}'
+# sync it (use the id from the reply)
+curl -X POST localhost:8000/v1/connections/1/sync -H "Authorization: Bearer $KEY"
+```
+
+Add `"extract_facts": true` to also learn facts from what is read. `GET /v1/connections/types` lists what each type needs.
+Deleting a connection removes what it brought in (and the facts learned from it), or keeps it as ordinary documents with
+`?delete_documents=false`.
+
+Adding another service means one new class in `smem/connectors/` that returns plain items; see `github.py`.
+
 ## API
 
 | Method | Path | Purpose |
@@ -90,6 +125,7 @@ Then use the key as `Authorization: Bearer sm_...`.
 | POST | `/v1/documents` | Add text (`content`) or a web page (`url`); `extract_facts` also learns facts |
 | POST | `/v1/documents/upload` | Upload a PDF, Markdown, text or HTML file |
 | POST | `/v1/search` | `{"q": "...", "namespace": "...", "mode": "hybrid"}` |
+| POST/GET/DELETE | `/v1/connections`, `/v1/connections/{id}/sync`, `/v1/connections/types` | Connect, sync and list outside services |
 | POST | `/v1/reindex` | Embed anything stored without a vector, or with a vector from another model |
 | GET | `/v1/profile` | Lasting facts and recent activity for a subject |
 | GET | `/v1/memories`, `/v1/memories/history` | List facts, or the history of one fact |
@@ -106,12 +142,15 @@ Then use the key as `Authorization: Bearer sm_...`.
 * Text sent to the model is marked as data. Replies are validated, and if the model is down the app
   falls back to the simple rules and says so in the response.
 * Uploads are capped at 10 MB; pages at 5 MB.
+* Known gap: a web address is checked, then fetched, so a hostile DNS server could in theory answer differently the second time (DNS rebinding). Fine for a prototype; before running it for strangers, pin the checked address when connecting.
 
 ## What is not built yet
 
 * Better ranking of short facts: a small model can rank "where is her job" close to "lives in Pune". A larger model helps; accuracy tests will show by how much.
 * A graph view of how facts connect.
-* Connectors (Google Drive, Notion, Gmail, GitHub), SDKs, an MCP server and plugins.
+* More connectors: Google Drive, Gmail, OneDrive, S3. Google's need an approval screen (OAuth); the others need their own setup.
+* Automatic syncing on a schedule, and live updates (webhooks). Today a sync runs when you ask.
+* SDKs, an MCP server and plugins.
 * Rate limits and usage billing per tenant.
 * A way to measure fact accuracy against a set of real conversations.
 * A production database (SQLite is used now; move to Postgres for real traffic).
@@ -119,6 +158,7 @@ Then use the key as `Authorization: Bearer sm_...`.
 ## Layout
 
 ```
-smem/            config, db, text, bm25, embed, extract, memory, ingest, service, api
-tests/           70 tests: rules, isolation, ingest, link safety, model fallback, meaning-based search
+smem/            config, db, text, bm25, embed, extract, memory, ingest, service, secrets, sync, api
+smem/connectors/ base, github, notion, web
+tests/           96 tests: rules, isolation, ingest, link safety, model fallback, meaning-based search, connectors
 ```

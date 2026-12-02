@@ -6,3 +6,4 @@ pydantic>=2.9
 python-multipart>=0.0.18
 numpy>=1.26
 fastembed>=0.4   # local model for meaning-based search; optional (set SMEM_EMBEDDINGS=none to skip)
+cryptography>=43   # encrypts connector tokens in the database

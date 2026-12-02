@@ -64,6 +64,22 @@ CREATE TABLE IF NOT EXISTS memories (
     last_seen_at  REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_memories_scope ON memories(tenant_id, namespace, status);
+CREATE TABLE IF NOT EXISTS connections (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    tenant_id    INTEGER NOT NULL,
+    namespace    TEXT NOT NULL,
+    type         TEXT NOT NULL,
+    name         TEXT NOT NULL,
+    config       TEXT NOT NULL DEFAULT '{}',
+    secret_enc   BLOB,
+    state        TEXT NOT NULL DEFAULT '{}',
+    extract_facts INTEGER NOT NULL DEFAULT 0,
+    status       TEXT NOT NULL DEFAULT 'created',
+    last_sync_at REAL,
+    last_error   TEXT,
+    created_at   REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_connections_scope ON connections(tenant_id, namespace);
 """
 
 
@@ -91,6 +107,11 @@ class Database:
 
     def _migrate(self) -> None:
         """Add columns that older databases lack. Safe to run every start."""
+        have = {r["name"] for r in self._conn.execute("PRAGMA table_info(documents)")}
+        for col, typ in (("connection_id", "INTEGER"), ("external_id", "TEXT"), ("content_hash", "TEXT")):
+            if col not in have:
+                self._conn.execute(f"ALTER TABLE documents ADD COLUMN {col} {typ}")
+        self._conn.execute("CREATE INDEX IF NOT EXISTS ix_documents_conn ON documents(connection_id, external_id)")
         for table in ("chunks", "memories"):
             have = {r["name"] for r in self._conn.execute(f"PRAGMA table_info({table})")}
             if "embedding" not in have:
@@ -136,6 +157,6 @@ class Database:
     def delete_tenant(self, tenant_id: int) -> None:
         """Erase everything a tenant owns."""
         with self.tx() as c:
-            for table in ("memories", "chunks", "documents"):
+            for table in ("memories", "chunks", "documents", "connections"):
                 c.execute(f"DELETE FROM {table} WHERE tenant_id = ?", (tenant_id,))
             c.execute("DELETE FROM tenants WHERE id = ?", (tenant_id,))

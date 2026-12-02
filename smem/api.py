@@ -19,7 +19,10 @@ from .db import Database
 from .embed import Embedder
 from .extract import Extractor
 from .ingest import IngestError, check_url, fetch_url, load_bytes
+from .connectors import REGISTRY, ConnectorError
+from .secrets import SecretBox
 from .service import MemoryService, NotFound
+from .sync import Busy, ConnectionService
 
 NAMESPACE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 
@@ -66,6 +69,15 @@ class SearchIn(BaseModel):
     limit: int = Field(10, ge=1, le=50)
 
 
+class ConnectionIn(BaseModel):
+    namespace: str = "default"
+    type: str = Field(max_length=40)
+    name: str = Field("", max_length=120)
+    config: dict = Field(default_factory=dict)
+    secret: str | None = Field(None, max_length=500)
+    extract_facts: bool = False
+
+
 class TenantIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
@@ -74,10 +86,13 @@ _AUTO = object()
 
 
 def create_app(settings: Settings | None = None, db: Database | None = None, extractor: Extractor | None = None,
-               embedder: Embedder | None | object = _AUTO) -> FastAPI:
+               embedder: Embedder | None | object = _AUTO, client_factory=None) -> FastAPI:  # noqa: ANN001
     settings = settings or get_settings()
     db = db or Database(settings.db_path)
     service = MemoryService(db, extractor, settings) if embedder is _AUTO else MemoryService(db, extractor, settings, embedder)  # type: ignore[arg-type]
+    from .sync import default_client
+
+    connections = ConnectionService(db, service, SecretBox(settings.secret_key), client_factory or default_client)
     app = FastAPI(title="smem", version="0.1.0", description="A memory layer for AI apps: documents, facts, profiles and search.")
     app.state.db, app.state.service = db, service
 
@@ -190,6 +205,40 @@ def create_app(settings: Settings | None = None, db: Database | None = None, ext
     @app.get("/v1/profile")
     def profile(tid: T, namespace: str = "default", subject: str = "user") -> dict:
         return service.profile(tid, _ns(namespace), subject)
+
+    # ---- connectors ------------------------------------------------------------
+    @app.get("/v1/connections/types")
+    def connection_types() -> dict:
+        return {"types": [{"type": c.type, "needs_secret": c.needs_secret, "help": c.help} for c in REGISTRY.values()]}
+
+    @app.post("/v1/connections")
+    def create_connection(body: ConnectionIn, tid: T) -> dict:
+        try:
+            return connections.create(tid, _ns(body.namespace), body.type, body.name, body.config, body.secret, body.extract_facts)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.get("/v1/connections")
+    def list_connections(tid: T, namespace: str | None = None) -> dict:
+        return {"connections": connections.list(tid, _ns(namespace) if namespace else None)}
+
+    @app.post("/v1/connections/{connection_id}/sync")
+    def sync_connection(connection_id: int, tid: T) -> dict:
+        try:
+            return connections.sync(tid, connection_id)
+        except NotFound as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except Busy as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ConnectorError as exc:
+            raise HTTPException(502, str(exc)) from exc
+
+    @app.delete("/v1/connections/{connection_id}")
+    def delete_connection(connection_id: int, tid: T, delete_documents: bool = True) -> dict:
+        try:
+            return connections.delete(tid, connection_id, delete_documents)
+        except NotFound as exc:
+            raise HTTPException(404, str(exc)) from exc
 
     @app.post("/v1/reindex")
     def reindex(tid: T) -> dict:

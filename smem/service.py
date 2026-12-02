@@ -103,15 +103,18 @@ class MemoryService:
 
     # ---- documents ----------------------------------------------------------
     def add_document(self, tenant_id: int, namespace: str, title: str, text: str, source: str = "", kind: str = "text",
-                     metadata: dict | None = None, extract_facts: bool = False, subject: str = "user") -> dict:
+                     metadata: dict | None = None, extract_facts: bool = False, subject: str = "user",
+                     connection_id: int | None = None, external_id: str | None = None, content_hash: str | None = None) -> dict:
         text = (text or "").strip()
         if not text:
             raise ValueError("there is no text to store")
         chunks = chunk_text(text, self.settings.chunk_words, self.settings.chunk_overlap)
         with self.db.tx() as c:
             cur = c.execute(
-                "INSERT INTO documents(tenant_id, namespace, title, source, kind, metadata, created_at) VALUES (?,?,?,?,?,?,?)",
-                (tenant_id, namespace, (title or "Untitled")[:200], source[:500], kind, json.dumps(metadata or {})[:4000], now()),
+                "INSERT INTO documents(tenant_id, namespace, title, source, kind, metadata, created_at, connection_id, external_id, content_hash) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (tenant_id, namespace, (title or "Untitled")[:200], source[:500], kind, json.dumps(metadata or {})[:4000], now(),
+                 connection_id, external_id, content_hash),
             )
             doc_id = int(cur.lastrowid)
             c.executemany(
@@ -169,7 +172,7 @@ class MemoryService:
     def delete_namespace(self, tenant_id: int, namespace: str) -> dict:
         with self.db.tx() as c:
             counts = {}
-            for table in ("memories", "chunks", "documents"):
+            for table in ("memories", "chunks", "documents", "connections"):
                 counts[table] = c.execute(f"DELETE FROM {table} WHERE tenant_id=? AND namespace=?", (tenant_id, namespace)).rowcount
         return {"namespace": namespace, "deleted": counts}
 

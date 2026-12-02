@@ -111,8 +111,8 @@ def check_url(url: str) -> str:
     return url
 
 
-def fetch_url(url: str, client: httpx.Client | None = None) -> tuple[str, str]:
-    """Fetch a page and return (text, title). Follows up to MAX_REDIRECTS, checking every hop."""
+def fetch_raw(url: str, client: httpx.Client | None = None) -> tuple[str, str]:
+    """Fetch a page safely and return (body text, content type). Follows up to MAX_REDIRECTS, checking every hop."""
     own = client is None
     client = client or httpx.Client(timeout=15, follow_redirects=False, headers={"User-Agent": "smem-fetch/0.1"})
     try:
@@ -128,14 +128,18 @@ def fetch_url(url: str, client: httpx.Client | None = None) -> tuple[str, str]:
                     body += part
                     if len(body) > MAX_FETCH_BYTES:
                         raise IngestError("the page is too large")
-                ctype = r.headers.get("content-type", "")
-                text = body.decode(r.encoding or "utf-8", errors="replace")
-                if "html" in ctype or text.lstrip().lower().startswith(("<!doctype", "<html")):
-                    return html_to_text(text)
-                return text, ""
+                return body.decode(r.encoding or "utf-8", errors="replace"), r.headers.get("content-type", "")
         raise IngestError("too many redirects")
     except httpx.HTTPError as exc:
         raise IngestError(f"could not fetch the page ({exc.__class__.__name__})") from exc
     finally:
         if own:
             client.close()
+
+
+def fetch_url(url: str, client: httpx.Client | None = None) -> tuple[str, str]:
+    """Fetch a page and return (text, title)."""
+    text, ctype = fetch_raw(url, client)
+    if "html" in ctype or text.lstrip().lower().startswith(("<!doctype", "<html")):
+        return html_to_text(text)
+    return text, ""
